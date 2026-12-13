@@ -139,7 +139,7 @@ function hardenWindowNavigation(win: BrowserWindow): void {
 }
 
 // ヘルプメニューから開く公式ホームページ URL
-const HOMEPAGE_URL = 'https://inknel.ary-ap.com/';
+const HOMEPAGE_URL = 'https://inknel.craift-tek.com/';
 // バージョン情報 JSON の URL（下記スキーマを想定）:
 //   {
 //     "version": "0.1.8",
