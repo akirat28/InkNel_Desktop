@@ -7,6 +7,7 @@ import {
   type DragEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import { useSelectionContainment } from './utils/useSelectionContainment';
 import ActivityBar from './components/ActivityBar';
 import AiChatPanel, {
   type PersistedChatState,
@@ -207,6 +208,17 @@ export default function App() {
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('files');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(SIDEBAR_DEFAULT_WIDTH);
+  // 本文のドラッグ選択がサイドバーやノート名欄まで広がらないようにする
+  useSelectionContainment();
+  // macOS ではネイティブのタイトルバーを隠し、タブバーをタイトルバー領域
+  // (信号機ボタンの右) に表示する。全画面中は信号機が消えるので余白を詰める。
+  const isMacTitlebar = window.api.platform === 'darwin';
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  useEffect(() => {
+    if (!isMacTitlebar) return;
+    void window.api.isFullScreen().then(setIsFullScreen);
+    return window.api.onFullScreenChange(setIsFullScreen);
+  }, [isMacTitlebar]);
   const [aiChatWidth, setAiChatWidth] = useState<number>(AI_CHAT_WIDTH_DEFAULT);
   const [aiChatResizing, setAiChatResizing] = useState<boolean>(false);
   const [preferencesOpen, setPreferencesOpen] = useState<boolean>(false);
@@ -3287,7 +3299,19 @@ export default function App() {
 
   return (
     <LocaleProvider language={settings.language}>
-    <div className="app">
+    <div
+      className={`app${isMacTitlebar && !isFullScreen ? ' has-titlebar' : ''}${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
+      style={
+        {
+          '--titlebar-left-width': `${48 + (sidebarCollapsed ? 0 : sidebarWidth)}px`,
+        } as React.CSSProperties
+      }
+    >
+      {isMacTitlebar && !isFullScreen && (
+        // ActivityBar + Sidebar の上に重なるタイトルバー部分。
+        // 信号機ボタンの背景兼ウィンドウのドラッグ領域。
+        <div className="app__titlebar-left" aria-hidden="true" />
+      )}
       <div className="app__content">
         <ActivityBar
           sidebarMode={sidebarMode}
@@ -3401,6 +3425,11 @@ export default function App() {
               setPreviewTabId((prev) => (prev === id ? null : prev));
             }}
           />
+          {isMacTitlebar && !isFullScreen && openTabIds.length === 0 && (
+            // タブが 0 件だと TabBar は描画されないので、タイトルバー領域の
+            // 高さとドラッグ領域を保つための空バーを置く。
+            <div className="app__titlebar-empty" aria-hidden="true" />
+          )}
           <div className="app__workspace" ref={workspaceRef}>
             {fontSizeIndicator !== null && (
               <div

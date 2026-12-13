@@ -1990,6 +1990,11 @@ export function registerIpc(): void {
     win?.close();
   });
 
+  ipcMain.handle('window:is-fullscreen', (event): boolean => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return win?.isFullScreen() ?? false;
+  });
+
   // ----- ストレージ（ファイル保存先）操作 -----
   /** 現在解決済みのストレージルートを返す（UI 表示用） */
   ipcMain.handle('storage:get-root', (): string => getStorageRoot());

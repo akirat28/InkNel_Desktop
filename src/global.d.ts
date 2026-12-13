@@ -504,6 +504,10 @@ export interface InkNelApi {
   onOpenPreferences(callback: () => void): () => void;
   openPreferencesWindow(): Promise<void>;
   closeCurrentWindow(): Promise<void>;
+  /** 実行中の OS (process.platform) */
+  platform: string;
+  isFullScreen(): Promise<boolean>;
+  onFullScreenChange(callback: (fullScreen: boolean) => void): () => void;
   onSettingsChanged(callback: () => void): () => void;
   onPrint(callback: () => void): () => void;
   onCreateNote(callback: () => void): () => void;

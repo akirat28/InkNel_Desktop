@@ -70,6 +70,85 @@ body,
   height: 100vh;
 }
 
+/* ---------- macOS タイトルバー統合 ----------
+ * main.ts で titleBarStyle: 'hidden' にしてネイティブのタイトルバーを隠し、
+ * 信号機ボタン (閉じる / しまう / 全画面) の右側にタブバーを表示する。
+ * - ActivityBar + Sidebar の上端 (タブバーと同じ高さ) は信号機用の帯にする
+ * - タブバーの空き部分と左の帯はウィンドウのドラッグ領域
+ * 全画面中は信号機が消えるので .has-titlebar が外れて通常レイアウトに戻る。 */
+.app {
+  position: relative;
+  --titlebar-height: 33px; /* タブ 32px + 下ボーダー 1px */
+  --traffic-light-width: 80px; /* 信号機ボタン 3 つ + 左右の余白 */
+}
+
+.app__titlebar-left {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--titlebar-left-width, 48px);
+  height: var(--titlebar-height);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+  z-index: 20;
+  -webkit-app-region: drag;
+  transition: width 0.2s ease;
+}
+
+.app__titlebar-empty {
+  flex-shrink: 0;
+  height: var(--titlebar-height);
+  box-sizing: border-box;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+}
+
+.app.has-titlebar .activity {
+  padding-top: calc(var(--titlebar-height) + 8px);
+}
+
+.app.has-titlebar .sidebar__inner {
+  padding-top: var(--titlebar-height);
+  box-sizing: border-box;
+}
+
+.app.has-titlebar .tab-bar {
+  -webkit-app-region: drag;
+}
+
+/* タブ・ボタン類はクリック / ドラッグ&ドロップを受けるので no-drag */
+.app.has-titlebar .tab,
+.app.has-titlebar .tab-bar__nav,
+.app.has-titlebar .tab-bar__actions button {
+  -webkit-app-region: no-drag;
+}
+
+/* サイドバーを閉じているときは ActivityBar (48px) だけでは信号機が
+ * 収まらないので、タブバー左端に不足分の余白 (ドラッグ領域) を足す */
+.app.has-titlebar.is-sidebar-collapsed .tab-bar {
+  padding-left: calc(var(--traffic-light-width) - 48px);
+}
+
+/* drag 領域は上に重なった要素があってもクリックを奪うため、
+ * コンテキストメニューやモーダル表示中はドラッグ領域を無効化する */
+/* (ContextMenu 等は body 直下へ portal されるので body:has で判定する) */
+body:has(.ctx-menu, .modal__backdrop, .modal--floating) .app.has-titlebar .tab-bar,
+body:has(.ctx-menu, .modal__backdrop, .modal--floating) .app__titlebar-left {
+  -webkit-app-region: no-drag;
+}
+
+/* プレビュー本文などでドラッグ選択している間は、選択元以外を選択不可にする
+ * (useSelectionContainment.ts がクラスを付け外しする) */
+body.is-selection-contained *:not(.is-selection-root, .is-selection-root *) {
+  user-select: none;
+}
+/* 親が none だと auto は none 扱いになるため、選択元は明示的に text にする */
+body.is-selection-contained .is-selection-root {
+  user-select: text;
+}
+
 /* メインコンテンツ領域 (ActivityBar + Sidebar + Main) を横方向に並べる */
 .app__content {
   flex: 1;
@@ -930,6 +1009,9 @@ body,
 /* ---------- Sidebar ---------- */
 .sidebar {
   position: relative;
+  /* サイドバーは見出し・ツリーなど UI 部品のみなので、ドラッグで文字が
+   * 選択されないようにする (検索欄などの入力欄は従来どおり選択できる) */
+  user-select: none;
   flex-shrink: 0;
   background: var(--bg-elevated);
   border-right: 1px solid var(--border);
@@ -4071,6 +4153,9 @@ body,
 
 /* ---------- TagBar (EditorToolbar 下のタグ入力バー) ---------- */
 .tag-bar {
+  /* 本文をドラッグ選択してカーソルが上に外れても、ノートのパス表示や
+   * タグ欄まで選択範囲が広がらないようにする */
+  user-select: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -4222,6 +4307,9 @@ body,
 
 /* ---------- NoteHeader ---------- */
 .note-header {
+  /* 本文をドラッグ選択してカーソルが上に外れても、ノートのパス表示や
+   * タグ欄まで選択範囲が広がらないようにする */
+  user-select: none;
   display: flex;
   align-items: center;
   gap: 8px;

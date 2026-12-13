@@ -667,6 +667,15 @@ function createWindow(): void {
     // 白フラッシュ防止: 設定テーマに合わせた色で塗っておく
     show: false,
     backgroundColor,
+    // macOS: OS 標準のタイトルバーを隠し、信号機ボタン (閉じる/しまう/全画面)
+    // だけを残してコンテンツをウィンドウ最上部まで広げる。タブバーを
+    // タイトルバー領域に表示するため、信号機はタブバー (高さ 32px) の縦中央に置く。
+    ...(process.platform === 'darwin'
+      ? {
+          titleBarStyle: 'hidden' as const,
+          trafficLightPosition: { x: 14, y: 10 },
+        }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -689,6 +698,15 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
   });
+
+  // 全画面中は信号機ボタンが消えるので、renderer 側でタイトルバー用の
+  // 余白を詰められるよう状態変化を通知する。
+  mainWindow.on('enter-full-screen', () =>
+    sendToRenderer('window:fullscreen-changed', true),
+  );
+  mainWindow.on('leave-full-screen', () =>
+    sendToRenderer('window:fullscreen-changed', false),
+  );
 
   // resize / move を 300ms デバウンスで保存
   let saveTimer: ReturnType<typeof setTimeout> | null = null;

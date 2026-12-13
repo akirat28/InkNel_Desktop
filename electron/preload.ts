@@ -28,6 +28,22 @@ contextBridge.exposeInMainWorld('api', {
     return ipcRenderer.invoke('window:close-current');
   },
 
+  /** 実行中の OS (process.platform)。macOS のタイトルバー統合判定に使う。 */
+  platform: process.platform,
+
+  isFullScreen(): Promise<boolean> {
+    return ipcRenderer.invoke('window:is-fullscreen');
+  },
+
+  /** ウィンドウの全画面状態の変化を購読する。返り値は購読解除関数。 */
+  onFullScreenChange(callback: (fullScreen: boolean) => void): () => void {
+    const handler = (_e: Electron.IpcRendererEvent, fullScreen: boolean) =>
+      callback(fullScreen);
+    ipcRenderer.on('window:fullscreen-changed', handler);
+    return () =>
+      ipcRenderer.removeListener('window:fullscreen-changed', handler);
+  },
+
   onSettingsChanged(callback: () => void): () => void {
     const handler = () => callback();
     ipcRenderer.on('settings:changed', handler);
