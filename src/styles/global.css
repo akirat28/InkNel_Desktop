@@ -134,8 +134,12 @@ body,
 /* drag 領域は上に重なった要素があってもクリックを奪うため、
  * コンテキストメニューやモーダル表示中はドラッグ領域を無効化する */
 /* (ContextMenu 等は body 直下へ portal されるので body:has で判定する) */
-body:has(.ctx-menu, .modal__backdrop, .modal--floating) .app.has-titlebar .tab-bar,
-body:has(.ctx-menu, .modal__backdrop, .modal--floating) .app__titlebar-left {
+/* (.schedule-overlay は Schedule プラグインの入力モーダル) */
+body:has(.ctx-menu, .modal__backdrop, .modal--floating, .schedule-overlay)
+  .app.has-titlebar
+  .tab-bar,
+body:has(.ctx-menu, .modal__backdrop, .modal--floating, .schedule-overlay)
+  .app__titlebar-left {
   -webkit-app-region: no-drag;
 }
 
