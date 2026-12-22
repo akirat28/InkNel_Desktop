@@ -125,8 +125,7 @@ const PLUGIN_TOOLBAR_TAGS: Record<string, string> = {
 };
 
 /**
- * 編集ビュー時の上部に表示するマークダウン挿入ツールバー。
- * 編集/プレビューの切替は NoteHeader 側のセグメントトグルが担当する。
+ * ノート上部のマークダウン挿入ツールバー。
  */
 export default function EditorToolbar({
   editorRef,
@@ -362,6 +361,7 @@ export default function EditorToolbar({
       role="toolbar"
       aria-label="編集ツールバー"
       aria-disabled={disabled || undefined}
+      {...(disabled ? { inert: '' } : {})}
     >
       <div className="md-toolbar__group">
         <ToolBtn label="見出し1 (#)" onClick={() => prefix('# ')}>
@@ -447,7 +447,7 @@ export default function EditorToolbar({
         </ToolBtn>
         <ToolBtn
           label="コードブロック (```)"
-          onClick={() => wrap('\n```\n', '\n```\n', '')}
+          onClick={() => editorRef.current?.toggleCodeBlock()}
         >
           {'{ }'}
         </ToolBtn>

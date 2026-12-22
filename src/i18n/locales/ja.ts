@@ -139,11 +139,17 @@ const ja: Locale = {
     remove: 'タグを削除',
     ariaLabel: 'ノートのタグ',
   },
+  previewEditing: {
+    openLink: 'リンクを開く',
+    cell: 'セルを編集',
+    label: 'ノート本文',
+    unlock: 'ロックを解除して編集',
+    task: 'タスクの完了状態',
+    editBlock: 'ダブルクリックまたは Enter でブロックを編集',
+  },
   noteHeader: {
     preview: 'ビュー',
-    livePreview: 'ライブ',
-    edit: '編集',
-    livePreviewTitle: 'ライブプレビュー（左右分割で編集が即時反映）',
+    edit: 'ソース',
     menu: 'メニュー',
     filenamePlaceholder: 'ファイル名 (例: 階層1/テスト1)',
     kebabExportPdf: 'PDF で出力',
@@ -247,7 +253,7 @@ const ja: Locale = {
       dateFormatDesc: '日付挿入ボタンが使う日付の表示形式を選択します。',
       showInsertButtons: '編集ボタンの表示',
       showInsertButtonsDesc:
-        '編集画面の上部に、見出し・太字・斜体などのマークダウン挿入ボタンを表示します。オフにすると編集ツールバー全体が非表示になります。',
+        'ノートの上部に、見出し・太字・斜体などのマークダウン挿入ボタンを表示します。オフにすると編集ツールバー全体が非表示になります。',
       editorMinimap: 'エディタのミニマップ',
       editorMinimapDesc:
         'エディタ右側に本文を縮小したミニマップを表示します。クリックで該当位置までスクロールします。',

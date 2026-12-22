@@ -7,6 +7,7 @@ import {
   type DragEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useSelectionContainment } from './utils/useSelectionContainment';
 import ActivityBar from './components/ActivityBar';
 import AiChatPanel, {
@@ -17,12 +18,12 @@ import Editor, {
   type MacroAction,
 } from './components/Editor';
 import EditorToolbar from './components/EditorToolbar';
-import Preview, { type PreviewHandle } from './components/Preview';
+import Preview from './components/Preview';
 import Sidebar, {
   type SidebarMode,
   type SidebarHandle,
 } from './components/Sidebar';
-import NoteHeader from './components/NoteHeader';
+import NoteHeader, { type ViewKey } from './components/NoteHeader';
 import TabBar from './components/TabBar';
 import TagBar from './components/TagBar';
 import PreferencesModal from './components/PreferencesModal';
@@ -67,7 +68,6 @@ export const SIDEBAR_MIN_WIDTH = SIDEBAR_WIDTH_MIN;
 export const SIDEBAR_MAX_WIDTH = SIDEBAR_WIDTH_MAX;
 export const SIDEBAR_DEFAULT_WIDTH = SIDEBAR_WIDTH_DEFAULT;
 
-type ViewKey = 'edit' | 'preview' | 'mix';
 
 const SAVE_DEBOUNCE_MS = 300;
 const NOTE_DRAG_TYPE = 'application/x-inknel-note-id';
@@ -256,7 +256,7 @@ export default function App() {
 
   // パスワードダイアログの用途。null の場合はダイアログを閉じている。
   type PasswordPurpose =
-    | { kind: 'unlock-edit' } // 編集モードに切替時の解錠
+    | { kind: 'unlock-edit'; view?: ViewKey } // 編集モードに切替時の解錠
     | { kind: 'unprotect'; noteId: string } // 保護解除
     | { kind: 'view-secret'; noteId: string } // シークレットノートを開く
     | { kind: 'unset-secret'; noteId: string }; // シークレット解除
@@ -558,7 +558,7 @@ export default function App() {
   const editorRef = useRef<EditorHandle>(null);
   /** エディタにカーソル/フォーカスがあるか。EditorToolbar の有効/無効を切り替える */
   const [editorFocused, setEditorFocused] = useState(false);
-  // preview モードに切替えたら editorFocused をリセット（次回 edit/mix 切替後の
+  // preview モードに切替えたら editorFocused をリセット（次回ソース切替後の
   // 「toolbar が前回の focus 状態で開く」を防ぐ）
   useEffect(() => {
     if (view === 'preview') setEditorFocused(false);
@@ -576,97 +576,6 @@ export default function App() {
     return { chars, words };
   }, [body]);
 
-  // ----- MIX (ライブプレビュー) のスクロール同期 -----
-  // Editor / Preview それぞれがコンポーネント内部で scroll を購読し、
-  // onScroll コールバックでスクロール要素自体を渡してくれる。
-  // 受け取った側で比率を計算して反対側の scrollTop を更新する。
-  const mixBodyRef = useRef<HTMLDivElement | null>(null);
-  const previewMixRef = useRef<PreviewHandle | null>(null);
-  // ----- MIX モードの左右分割比 (Editor 側の % 値、0-100) -----
-  // ユーザーが境界線をドラッグして変更可能。localStorage に永続化。
-  // 旧バージョンでは 50/50 固定だったため未保存 = 50 を既定値にする。
-  const [mixSplitPercent, setMixSplitPercent] = useState<number>(() => {
-    try {
-      const raw = window.localStorage?.getItem('inknel.mixSplitPercent');
-      const n = raw ? parseFloat(raw) : NaN;
-      if (Number.isFinite(n) && n >= 15 && n <= 85) return n;
-    } catch {
-      /* localStorage 不可環境はデフォルト */
-    }
-    return 50;
-  });
-  const [mixResizing, setMixResizing] = useState(false);
-  // mousemove 中の比率更新。コンテナの絶対座標を基準に Editor 側の幅を %換算。
-  useEffect(() => {
-    if (!mixResizing) return;
-    const handleMove = (e: MouseEvent) => {
-      const el = mixBodyRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const next = ((e.clientX - rect.left) / rect.width) * 100;
-      // 端まで寄せて両方が潰れないよう 15-85% にクランプ
-      const clamped = Math.min(85, Math.max(15, next));
-      setMixSplitPercent(clamped);
-    };
-    const handleUp = () => setMixResizing(false);
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-    return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
-  }, [mixResizing]);
-  // 分割比をデバウンスで localStorage へ永続化
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        window.localStorage?.setItem(
-          'inknel.mixSplitPercent',
-          String(mixSplitPercent),
-        );
-      } catch {
-        /* quota / privacy mode */
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [mixSplitPercent]);
-  // 片側を programmatic に動かしている間は反対側の scroll コールバックを無視する
-  // ガード。requestAnimationFrame の次フレームで自動的に解除。
-  const isSyncingScrollRef = useRef(false);
-  const syncScroll = useCallback(
-    (source: HTMLElement, target: HTMLElement | null) => {
-      if (!target) return;
-      if (isSyncingScrollRef.current) return;
-      const maxSrc = source.scrollHeight - source.clientHeight;
-      const maxTgt = target.scrollHeight - target.clientHeight;
-      if (maxSrc <= 0 || maxTgt <= 0) return;
-      const ratio = source.scrollTop / maxSrc;
-      isSyncingScrollRef.current = true;
-      target.scrollTop = ratio * maxTgt;
-      requestAnimationFrame(() => {
-        isSyncingScrollRef.current = false;
-      });
-    },
-    [],
-  );
-  const handleEditorScroll = useCallback(
-    (scrollEl: HTMLElement) => {
-      if (view !== 'mix') return;
-      syncScroll(scrollEl, previewMixRef.current?.getScrollElement() ?? null);
-    },
-    [view, syncScroll],
-  );
-  const handlePreviewScroll = useCallback(
-    (scrollEl: HTMLElement) => {
-      if (view !== 'mix') return;
-      syncScroll(scrollEl, editorRef.current?.getScrollElement() ?? null);
-    },
-    [view, syncScroll],
-  );
   const sidebarRef = useRef<SidebarHandle>(null);
   const aiChatWidthRef = useRef<number>(AI_CHAT_WIDTH_DEFAULT);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
@@ -809,6 +718,18 @@ export default function App() {
     };
   }, [aiChatResizing]);
 
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const prepare = () => flushSync(() => setPrinting(true));
+    const finish = () => setPrinting(false);
+    window.addEventListener('beforeprint', prepare);
+    window.addEventListener('afterprint', finish);
+    return () => {
+      window.removeEventListener('beforeprint', prepare);
+      window.removeEventListener('afterprint', finish);
+    };
+  }, []);
+
   // ----- 印刷メニュー購読 -----
   // メインプロセスの「印刷...」メニューが押されたら window.print() を呼び、
   // OS のプリントダイアログを開く。@media print の CSS で UI 周りは隠してある。
@@ -861,7 +782,7 @@ export default function App() {
   const handleExportPdf = useCallback(async () => {
     if (!activeId) return;
     const defaultName = buildDefaultExportName();
-    // edit / mix モードの場合は preview に切替えてから PDF 出力する
+    // ソースモードの場合は preview に切替えてから PDF 出力する
     const wasNotPreview = view !== 'preview';
     if (wasNotPreview) setView('preview');
     // 次の描画フレームまで待ってから printToPDF を呼ぶ
@@ -1624,7 +1545,7 @@ export default function App() {
   }, []);
 
   // ----- メニュー「検索...」(CmdOrCtrl+F) 購読 -----
-  // 編集モード (edit / mix) のいずれかに切替えてから表示（mix なら editor が左に出る）
+  // ビューからソースに切り替えて検索を表示する
   useEffect(() => {
     return window.api?.onFind(() => {
       if (activeId && view === 'preview') setView('edit');
@@ -2410,7 +2331,7 @@ export default function App() {
         return nextSet;
       });
       if (id === activeId && view !== 'preview') {
-        // 編集モード or mix モードを保護解除でロック → preview へ戻す
+        // ロックされたノートをビューに戻す
         setView('preview');
       }
     },
@@ -2778,7 +2699,7 @@ export default function App() {
         return;
       }
 
-      // edit / mix のどちらでも editor からの選択範囲を使う
+      // ソースの選択範囲を使う
       const hasEditor = view !== 'preview';
       const range = hasEditor
         ? editorRef.current?.getSelectionRange()
@@ -3013,7 +2934,7 @@ export default function App() {
   // Preview 専用ビューでは CodeMirror が居らず Cmd/Ctrl+Z が効かない。
   // AI整形のスナップショットがある場合に限り、グローバルに Cmd/Ctrl+Z を
   // 取って undoAiTransform に振り向ける。
-  // (edit / mix ビューでは CodeMirror の undo に任せるので何もしない)
+  // (ソースでは CodeMirror の undo に任せる)
   useEffect(() => {
     if (view !== 'preview') return;
     if (!aiUndoSnapshot || aiUndoSnapshot.noteId !== activeId) return;
@@ -3109,11 +3030,11 @@ export default function App() {
     [],
   );
 
-  // ----- NoteHeader の表示モードトグル (preview / mix / edit) -----
+  // ----- NoteHeader の表示モードトグル (preview / edit) -----
   const handleSelectEditOrPreview = async (next: ViewKey) => {
-    // 編集系 (edit / mix) はパスワード解錠が必要
-    if ((next === 'edit' || next === 'mix') && isActiveLocked) {
-      setPasswordPurpose({ kind: 'unlock-edit' });
+    // 保護ノートをソースで開くにはパスワード解錠が必要
+    if (next === 'edit' && isActiveLocked) {
+      setPasswordPurpose({ kind: 'unlock-edit', view: next });
       return;
     }
 
@@ -3161,7 +3082,7 @@ export default function App() {
           // 新たに解錠した直後は「未編集」状態として扱う
           // (これで「解錠 → 編集せず別ノート」で再ロックされる)
           editedAfterUnlockRef.current.delete(activeId);
-          setView('edit');
+          setView(passwordPurpose.view ?? 'edit');
         }
         setPasswordPurpose(null);
         return true;
@@ -3266,6 +3187,39 @@ export default function App() {
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [flushPendingSaves]);
+
+  const previewProps = useMemo(() => ({
+    codeCopyAlwaysVisible: settings.codeCopyAlwaysVisible,
+    showLineNumbers: settings.codeShowLineNumbers,
+    enabledHighlightLangs: settings.enabledHighlightLangs,
+    enabledPlugins: settings.enabledPlugins,
+    theme: settings.theme,
+  }), [
+    settings.codeCopyAlwaysVisible,
+    settings.codeShowLineNumbers,
+    settings.enabledHighlightLangs,
+    settings.enabledPlugins,
+    settings.theme,
+  ]);
+  const visualMarkdown = useMemo(() => ({
+    label: locale.previewEditing.label,
+    editBlockLabel: locale.previewEditing.editBlock,
+    openLinkLabel: locale.previewEditing.openLink,
+    taskLabel: locale.previewEditing.task,
+    renderBlock: (
+      value: string,
+      onChange: (next: string) => void,
+      onEditTableCell?: (row: number, column: number, text: string) => void,
+    ) => (
+      <Preview
+        {...previewProps}
+        value={value}
+        onChange={onChange}
+        editableTableLabel={onEditTableCell ? locale.previewEditing.cell : undefined}
+        onEditTableCell={onEditTableCell}
+      />
+    ),
+  }), [locale, previewProps]);
 
   const hasNote = activeId !== null;
 
@@ -3463,13 +3417,14 @@ export default function App() {
                     onNameChange={handleNameChange}
                     onSelectView={(next) => void handleSelectEditOrPreview(next)}
                   />
-                  {view !== 'preview' && settings.showInsertButtons && (
+                  {settings.showInsertButtons && (
                     <EditorToolbar
+                      key={`${activeId}:${view}`}
                       editorRef={editorRef}
                       dateFormat={settings.dateFormat}
                       templateFolder={settings.templateFolder}
                       enabledPlugins={settings.enabledPlugins}
-                      disabled={!editorFocused}
+                      disabled={isActiveLocked || (view === 'edit' && !editorFocused)}
                       onApplyTemplateTags={(tags) => {
                         // テンプレートのタグを現在のタグへマージ。重複は除く。
                         const next = [...editingTags];
@@ -3482,105 +3437,44 @@ export default function App() {
                   )}
                   {/* TagBar はどのモードでも編集可能（preview でもタグ修正できる） */}
                   <TagBar tags={editingTags} onChange={handleTagsChange} />
-                  <div
-                    ref={mixBodyRef}
-                    className={`note__body ${view === 'mix' ? 'note__body--mix' : ''} ${mixResizing ? 'note__body--mix-resizing' : ''}`}
-                    style={
-                      view === 'mix'
-                        ? {
-                            gridTemplateColumns: `${mixSplitPercent}% 6px 1fr`,
-                          }
-                        : undefined
-                    }
-                  >
-                    {view === 'mix' ? (
+                  <div className="note__body">
+                    {!isActiveLocked ? (
                       <>
-                        {/* MIX: 左 Editor / 右 Preview。Editor の onChange で
-                           即座に body が更新され、右 Preview が再描画される。
-                           onScroll で互いの scrollTop を比率同期する。
-                           中央のリサイザーをドラッグすると分割比 (Editor 側 %) が
-                           更新され、localStorage に永続化される。 */}
                         <Editor
-                          key={editorConfigKey}
+                          key={`${activeId}:${view}:${editorConfigKey}`}
                           ref={editorRef}
                           value={body}
                           onChange={handleBodyChange}
                           theme={settings.theme}
                           onFocusChange={setEditorFocused}
-                          onScroll={handleEditorScroll}
-                          showMinimap={settings.editorMinimap}
+                          showMinimap={view === 'edit' && settings.editorMinimap}
                           activeLineUnderline={settings.editorActiveLineUnderline}
-                          activeLineUnderlineColor={
-                            settings.editorActiveLineUnderlineColor
-                          }
-                          highlightActiveLineGutter={
-                            settings.editorHighlightActiveLineGutter
-                          }
+                          activeLineUnderlineColor={settings.editorActiveLineUnderlineColor}
+                          highlightActiveLineGutter={settings.editorHighlightActiveLineGutter}
                           bracketMatching={settings.editorBracketMatching}
                           closeBrackets={settings.editorCloseBrackets}
                           tabSize={settings.editorTabSize}
+                          visualMarkdown={view === 'preview' ? visualMarkdown : undefined}
                         />
-                        <div
-                          className={`note__body-splitter ${mixResizing ? 'is-active' : ''}`}
-                          role="separator"
-                          aria-orientation="vertical"
-                          aria-label="エディタとプレビューの幅を変更"
-                          aria-valuenow={Math.round(mixSplitPercent)}
-                          aria-valuemin={15}
-                          aria-valuemax={85}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setMixResizing(true);
-                          }}
-                          onDoubleClick={() => setMixSplitPercent(50)}
-                          title="ドラッグで幅を変更 / ダブルクリックで 50:50 に戻す"
-                        />
-                        <Preview
-                          ref={previewMixRef}
-                          value={body}
-                          codeCopyAlwaysVisible={settings.codeCopyAlwaysVisible}
-                          showLineNumbers={settings.codeShowLineNumbers}
-                          enabledHighlightLangs={settings.enabledHighlightLangs}
-                          enabledPlugins={settings.enabledPlugins}
-                          theme={settings.theme}
-                          // 保護ノートが未解錠 (isActiveLocked) なら onChange を渡さない。
-                          // → Schedule などビュー側で編集できるプラグインも自動的に
-                          //   read-only になり、タスクチェックボックスも反応しない。
-                          onChange={isActiveLocked ? undefined : handleBodyChange}
-                          onScroll={handlePreviewScroll}
-                        />
+                        {view === 'preview' && printing && (
+                          <div className="note__print-preview">
+                            <Preview {...previewProps} value={body} />
+                          </div>
+                        )}
                       </>
-                    ) : view === 'edit' ? (
-                      <Editor
-                        key={editorConfigKey}
-                        ref={editorRef}
-                        value={body}
-                        onChange={handleBodyChange}
-                        theme={settings.theme}
-                        onFocusChange={setEditorFocused}
-                        showMinimap={settings.editorMinimap}
-                        activeLineUnderline={settings.editorActiveLineUnderline}
-                        activeLineUnderlineColor={
-                          settings.editorActiveLineUnderlineColor
-                        }
-                        highlightActiveLineGutter={
-                          settings.editorHighlightActiveLineGutter
-                        }
-                        bracketMatching={settings.editorBracketMatching}
-                        closeBrackets={settings.editorCloseBrackets}
-                        tabSize={settings.editorTabSize}
-                      />
                     ) : (
                       <Preview
+                        {...previewProps}
                         value={body}
-                        codeCopyAlwaysVisible={settings.codeCopyAlwaysVisible}
-                        showLineNumbers={settings.codeShowLineNumbers}
-                        enabledHighlightLangs={settings.enabledHighlightLangs}
-                        enabledPlugins={settings.enabledPlugins}
-                        theme={settings.theme}
-                        // 保護ノートが未解錠 (isActiveLocked) ならビュー編集系を封じる
-                        // (現状の用途はチェックボックスのトグルのみ)
-                        onChange={isActiveLocked ? undefined : handleBodyChange}
+                        footer={(
+                          <button
+                            className="preview__unlock"
+                            type="button"
+                            onClick={() => setPasswordPurpose({ kind: 'unlock-edit', view: 'preview' })}
+                          >
+                            {locale.previewEditing.unlock}
+                          </button>
+                        )}
                       />
                     )}
                   </div>

@@ -1,6 +1,6 @@
 import { useT } from '../i18n';
 
-type ViewKey = 'edit' | 'preview' | 'mix';
+export type ViewKey = 'edit' | 'preview';
 
 interface Props {
   /** スラッシュ区切りのパス形式ファイル名（例: "階層1/テスト1"） */
@@ -11,11 +11,10 @@ interface Props {
 }
 
 /**
- * ノートヘッダ: ファイル名入力 + 3-way 表示モードセグメント + ケバブメニュー。
+ * ノートヘッダ: ファイル名入力 + 表示モード切り替え + ケバブメニュー。
  * モード:
- *   - preview: プレビュー全幅
- *   - mix:     左 Preview / 右 Editor の分割表示（編集が即時プレビューに反映）
- *   - edit:    エディタ全幅
+ *   - preview: ビューでの直接編集
+ *   - edit: Markdown ソースの編集
  */
 export default function NoteHeader({
   name,
@@ -71,18 +70,6 @@ export default function NoteHeader({
           <EditIcon />
           <span className="view-toggle__label">{t.noteHeader.edit}</span>
         </button>
-        <button
-          type="button"
-          className={`view-toggle__btn ${view === 'mix' ? 'is-active' : ''}`}
-          onClick={() => onSelectView('mix')}
-          title={t.noteHeader.livePreviewTitle}
-          aria-pressed={view === 'mix'}
-          role="radio"
-          aria-checked={view === 'mix'}
-        >
-          <MixIcon />
-          <span className="view-toggle__label">{t.noteHeader.livePreview}</span>
-        </button>
       </div>
       <button
         type="button"
@@ -134,33 +121,6 @@ function PreviewIcon() {
     >
       <path d="M2.5 12 C 5 6.5, 8.5 4.5, 12 4.5 C 15.5 4.5, 19 6.5, 21.5 12 C 19 17.5, 15.5 19.5, 12 19.5 C 8.5 19.5, 5 17.5, 2.5 12 Z" />
       <circle cx="12" cy="12" r="3.2" />
-    </svg>
-  );
-}
-
-/** 左右分割を表すアイコン（左にプレビュー風、右にエディタ風） */
-function MixIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="M12 5 L12 19" />
-      {/* 左パネル: プレビュー風の横線 */}
-      <path d="M6 9 L9.5 9" />
-      <path d="M6 12 L9 12" />
-      <path d="M6 15 L9.5 15" />
-      {/* 右パネル: エディタのカーソル */}
-      <path d="M15 9 L18 9" />
-      <path d="M15 13 L17 13" />
     </svg>
   );
 }

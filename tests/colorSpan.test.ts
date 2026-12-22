@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import MarkdownIt from 'markdown-it';
-import { colorSpanPlugin, normalizeColorStyle } from '../src/utils/colorSpan';
+import { colorSpanPlugin, findVisualColorSpans, normalizeColorStyle } from '../src/utils/colorSpan';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(
   colorSpanPlugin,
@@ -129,5 +129,38 @@ describe('stripColorSpans', () => {
       '<span style="color:red">閉じない',
     );
     expect(stripColorSpans('色なしテキスト')).toBe('色なしテキスト');
+  });
+});
+
+
+describe('findVisualColorSpans', () => {
+  const open = '<span style="background-color:#3498db">';
+
+  it('finds background tags crossing an inline code delimiter', () => {
+    const source = '`設定 ' + open + '> ユーザを追加` と遷移することで作成す</span>';
+    const code = [{ from: 0, to: source.lastIndexOf('`') + 1 }];
+    const spans = findVisualColorSpans(source, [], code);
+
+    expect(spans).toHaveLength(1);
+    const { opening, closing, style } = spans[0];
+    expect(style).toBe('background-color:#3498db');
+    expect(source.slice(opening.to, closing.from)).toBe('> ユーザを追加` と遷移することで作成す');
+  });
+
+  it('supports coloring a selection across paragraphs', () => {
+    const source = open + '一行目\n\n二行目</span>';
+    const [span] = findVisualColorSpans(source, [], []);
+    expect(source.slice(span.opening.to, span.closing.from)).toBe('一行目\n\n二行目');
+  });
+
+  it('leaves literal color tags in code and escaped tags alone', () => {
+    const code = '`' + open + 'sample</span>`';
+    expect(findVisualColorSpans(code, [], [{ from: 0, to: code.length }])).toEqual([]);
+    expect(findVisualColorSpans(code, [{ from: 0, to: code.length }], [])).toEqual([]);
+    expect(findVisualColorSpans('\\' + open + 'sample</span>', [], [])).toEqual([]);
+  });
+
+  it('keeps disallowed styles as text', () => {
+    expect(findVisualColorSpans('<span style="position:fixed">sample</span>', [], [])).toEqual([]);
   });
 });

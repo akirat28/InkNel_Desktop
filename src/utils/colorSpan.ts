@@ -213,3 +213,54 @@ export const BG_COLOR_PALETTE: readonly { label: string; value: string }[] = [
   { label: '青', value: '#3498db' },
   { label: '黒', value: '#000000' },
 ];
+
+interface SourceRange {
+  from: number;
+  to: number;
+}
+
+interface VisualColorSpan {
+  opening: SourceRange;
+  closing: SourceRange;
+  style: string;
+}
+
+/** Find balanced color tags even when another Markdown construct crosses a tag. */
+export function findVisualColorSpans(
+  source: string,
+  blockCode: readonly SourceRange[],
+  inlineCode: readonly SourceRange[],
+): VisualColorSpan[] {
+  const result: VisualColorSpan[] = [];
+  const pending: { opening: SourceRange; style: string | null; code?: SourceRange }[] = [];
+  let blockIndex = 0;
+  let inlineIndex = 0;
+
+  for (const match of source.matchAll(/<span(?:\s[^<>]*)?>|<\/span>/gi)) {
+    const from = match.index;
+    const to = from + match[0].length;
+    while (blockCode[blockIndex] && blockCode[blockIndex].to <= from) {
+      pending.length = 0;
+      blockIndex++;
+    }
+    if (blockCode[blockIndex] && blockCode[blockIndex].from < to) continue;
+
+    let escape = from;
+    while (escape > 0 && source[escape - 1] === '\\') escape--;
+    if ((from - escape) % 2 !== 0) continue;
+
+    while (inlineCode[inlineIndex] && inlineCode[inlineIndex].to <= from) inlineIndex++;
+    const code = inlineCode[inlineIndex]?.from <= from ? inlineCode[inlineIndex] : undefined;
+    if (match[0].toLowerCase() === CLOSE_TAG) {
+      const span = pending.pop();
+      if (span?.style && (!span.code || span.code !== code)) {
+        result.push({ opening: span.opening, closing: { from, to }, style: span.style });
+      }
+    } else {
+      const opening = OPEN_RE.exec(match[0]);
+      const style = opening ? normalizeColorStyle(opening[1] ?? opening[2] ?? '') : null;
+      pending.push({ opening: { from, to }, style, code });
+    }
+  }
+  return result;
+}

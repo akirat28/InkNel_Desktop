@@ -3922,51 +3922,6 @@ body.is-selection-contained .is-selection-root {
   min-height: 0;
 }
 
-/* MIX モード: 左 Editor / 中央 splitter / 右 Preview の左右分割。
-   grid-template-columns は inline style で `${%} 6px 1fr` を指定して
-   ユーザーがドラッグで動かせるようにする。 */
-.note__body--mix {
-  display: grid;
-  /* デフォルト値 (inline style で上書きされる) */
-  grid-template-columns: 1fr 6px 1fr;
-}
-
-.note__body--mix > .editor-pane {
-  min-width: 0;
-}
-
-.note__body--mix > .preview {
-  min-width: 0;
-}
-
-/* リサイザー本体: 6px 幅の縦長帯。ホバー / ドラッグ中は色が強く出る */
-.note__body-splitter {
-  cursor: col-resize;
-  background: var(--border);
-  position: relative;
-  user-select: none;
-  transition: background 0.12s ease;
-  /* タップ判定を少し広げる */
-  margin: 0;
-}
-
-.note__body-splitter::before {
-  /* クリック判定を 6px 帯の左右に少し広げるための見えない拡張領域 */
-  content: '';
-  position: absolute;
-  inset: 0 -3px;
-}
-
-.note__body-splitter:hover,
-.note__body-splitter.is-active {
-  background: var(--accent);
-}
-
-/* ドラッグ中はカーソルを全画面で col-resize にし、テキスト選択も抑止 */
-.note__body--mix-resizing {
-  cursor: col-resize;
-}
-
 /* editor と minimap を横並びにする外側ラッパ */
 .editor-pane {
   flex: 1;
@@ -4050,9 +4005,6 @@ body.is-selection-contained .is-selection-root {
 .minimap:hover .minimap__viewport {
   background: color-mix(in oklab, var(--accent) 24%, transparent);
 }
-
-/* MIX モードのプレビューでは画像コピーボタンの常時表示は要望が分かれるが、
- * 既存設定を尊重するため特殊化しない */
 
 .note-links-bar {
   display: flex;
@@ -5853,6 +5805,230 @@ body.is-selection-contained .is-selection-root {
     );
 }
 
+/* ---------- Editable Markdown view ---------- */
+.markdown-view .cm-editor {
+  color: var(--fg);
+  background: var(--bg);
+  font-family: var(--note-font-family, system-ui, -apple-system, sans-serif);
+  line-height: 1.7;
+}
+
+.markdown-view .cm-content {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  padding: 6px clamp(14px, 5vw, 48px) 24px;
+}
+
+.markdown-view .cm-line {
+  padding-inline: 0;
+}
+
+.markdown-view .markdown-view__heading-1,
+.markdown-view .markdown-view__heading-2,
+.markdown-view .markdown-view__heading-3,
+.markdown-view .markdown-view__heading-4,
+.markdown-view .markdown-view__heading-5,
+.markdown-view .markdown-view__heading-6 {
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* In the visual editor, inherit heading text color through syntax-only spans. */
+.markdown-view .cm-line[class*="markdown-view__heading-"] span:not([class*="markdown-view__"]) {
+  color: inherit;
+}
+
+.markdown-view .markdown-view__heading-1 { font-size: 1.9em; }
+.markdown-view .markdown-view__heading-2 { font-size: 1.5em; }
+.markdown-view .markdown-view__heading-3 { font-size: 1.25em; }
+.markdown-view .markdown-view__heading-4 { font-size: 1.1em; }
+.markdown-view .markdown-view__strong { font-weight: 700; }
+.markdown-view .markdown-view__emphasis { font-style: italic; }
+.markdown-view .markdown-view__strike { text-decoration: line-through; }
+
+.markdown-view .markdown-view__link {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* Keep the destination control separate from the editable link text. */
+.markdown-view__open-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: baseline;
+  padding: 2px 3px;
+  margin-inline-start: 2px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.markdown-view__open-link:hover {
+  background: var(--accent-soft);
+}
+
+.markdown-external-link-icon {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2h5v5m0-5L7 9m5-1v6H2V4h6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.preview a > .markdown-external-link-icon {
+  margin-inline-start: 0.3em;
+}
+
+@media print {
+  .markdown-external-link-icon {
+    display: none;
+  }
+}
+
+/* Use the code block palette and border without breaking the paragraph. */
+.markdown-view .markdown-view__code,
+.preview .code-inline-wrap > code {
+  display: inline-block;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  vertical-align: middle;
+  white-space: pre;
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  font-family: 'SF Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  line-height: 1.35;
+}
+
+.markdown-view .markdown-view__block-source {
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  background: var(--bg-elevated);
+}
+
+.markdown-view .markdown-view__quote {
+  border-inline-start: 3px solid var(--border);
+  padding-inline-start: 0.6em;
+  color: var(--fg-muted);
+}
+
+.markdown-view .markdown-view__bullet {
+  font-size: 0;
+}
+
+.markdown-view .markdown-view__bullet::before {
+  content: '•';
+  font-size: var(--note-font-size, 14px);
+}
+
+.markdown-view .markdown-view__task {
+  margin: 0 0.25em;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Keep a scrollable preview from expanding CodeMirror to its content width. */
+.markdown-view__block {
+  contain: inline-size;
+}
+
+.markdown-view__block > .preview {
+  padding: 0;
+  white-space: normal;
+  contain: none;
+}
+
+.markdown-view__block .schedule-toolbar {
+  flex-wrap: wrap;
+}
+
+.markdown-view__block .schedule-toolbar .schedule-label {
+  flex-basis: min(100%, 18rem);
+}
+
+/* Keep hour labels and event text inside the horizontal timeline grid. */
+.markdown-view__block .is-horizontal .schedule-hour-col__label {
+  padding-inline: 0;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.markdown-view__block .is-horizontal .schedule-event {
+  container-type: inline-size;
+  padding-inline: 3px;
+}
+
+@container (max-width: 66px) {
+  .markdown-view__block .is-horizontal .schedule-event__time,
+  .markdown-view__block .is-horizontal .schedule-event__location {
+    /* Full details remain available in the event's tooltip. */
+    display: none;
+  }
+}
+
+@container (max-width: 20px) {
+  .markdown-view__block .is-horizontal .schedule-event__title {
+    display: none;
+  }
+}
+
+.preview__unlock {
+  color: var(--fg);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 9px;
+  cursor: pointer;
+}
+
+.preview__editable-table :is(th, td) {
+  cursor: text;
+}
+
+.preview__editable-table :is(th, td):focus-within {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.preview__cell-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 3em;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+
+.note__print-preview {
+  display: none;
+}
+
+@media print {
+  .markdown-view {
+    display: none !important;
+  }
+
+  .note__print-preview {
+    display: block;
+  }
+
+  .preview__unlock {
+    display: none;
+  }
+}
+
 /* ---------- Preview ---------- */
 .preview {
   flex: 1;
@@ -6209,6 +6385,7 @@ body.is-selection-contained .is-selection-root {
 
 /* インラインコード用ラッパ */
 .preview .code-inline-wrap {
+  max-inline-size: 100%;
   position: relative;
   display: inline;
   white-space: nowrap;

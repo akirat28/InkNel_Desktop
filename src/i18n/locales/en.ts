@@ -139,11 +139,17 @@ const en: Locale = {
     remove: 'Remove tag',
     ariaLabel: 'Note tags',
   },
+  previewEditing: {
+    openLink: 'Open link',
+    cell: 'Edit cell',
+    label: 'Note body',
+    unlock: 'Unlock to edit',
+    task: 'Task completion',
+    editBlock: 'Double-click or press Enter to edit the block',
+  },
   noteHeader: {
     preview: 'View',
-    livePreview: 'Live Preview',
-    edit: 'Edit',
-    livePreviewTitle: 'Live Preview (side-by-side: edits sync instantly)',
+    edit: 'Source',
     menu: 'Menu',
     filenamePlaceholder: 'Filename (e.g. folder/note)',
     kebabExportPdf: 'Export as PDF',
@@ -245,7 +251,7 @@ const en: Locale = {
       dateFormatDesc: 'Date format used by the insert-date toolbar button.',
       showInsertButtons: 'Show insert buttons',
       showInsertButtonsDesc:
-        'Show Markdown insertion buttons (headings, bold, italic, lists, etc.) at the top of the editor. Turn off to hide the entire toolbar.',
+        'Show Markdown insertion buttons (headings, bold, italic, lists, etc.) at the top of the note. Turn off to hide the entire toolbar.',
       editorMinimap: 'Editor minimap',
       editorMinimapDesc:
         'Show a scaled-down minimap of the document on the right side of the editor. Click anywhere on it to scroll there.',

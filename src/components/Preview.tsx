@@ -1,5 +1,6 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import EditableMarkdownTable from './EditableMarkdownTable';
 import MarkdownIt from 'markdown-it';
 import {
   highlightCode,
@@ -13,6 +14,9 @@ interface Props {
   value: string;
   /** TagBar で設定された、このノートに紐づくタグ一覧（プレビュー先頭に表示） */
   tags?: string[];
+  footer?: ReactNode;
+  editableTableLabel?: string;
+  onEditTableCell?: (row: number, column: number, text: string) => void;
   /** コードブロックのコピーボタンを常に表示するか（false ならホバー時のみ） */
   codeCopyAlwaysVisible?: boolean;
   /** コードブロックに行番号を表示するか */
@@ -28,11 +32,6 @@ interface Props {
    * 渡されない場合はチェックボックスは表示されるがクリックしても変化しない。
    */
   onChange?: (next: string) => void;
-  /**
-   * プレビュー領域がスクロールされたとき呼ばれる。MIX モードの同期スクロール用。
-   * スクロール要素自体を渡すので、scrollTop / scrollHeight / clientHeight を直接参照可能。
-   */
-  onScroll?: (scrollEl: HTMLElement) => void;
 }
 
 /**
@@ -95,7 +94,7 @@ function wrapLinesForLineNumbers(html: string): string {
  * クリック時の id 解決と heading レンダリング両方で使うので
  * モジュールレベルに置く。
  */
-function slugifyForAnchor(text: string): string {
+export function slugifyForAnchor(text: string): string {
   return text
     .trim()
     .toLowerCase()
@@ -166,27 +165,19 @@ function toggleTaskInBody(body: string, taskIndex: number): string {
   return body;
 }
 
-export interface PreviewHandle {
-  /** プレビューのスクロール要素を返す。MIX モードのスクロール同期で使用。 */
-  getScrollElement(): HTMLElement | null;
-}
-
-const Preview = forwardRef<PreviewHandle, Props>(function Preview(
-  {
-    value,
-    tags,
-    codeCopyAlwaysVisible,
-    showLineNumbers,
-    enabledHighlightLangs,
-    enabledPlugins,
-    theme,
-    onChange,
-    onScroll,
-  },
-  forwardedRef,
-) {
-  const onScrollRef = useRef(onScroll);
-  onScrollRef.current = onScroll;
+export default function Preview({
+  value,
+  tags,
+  footer,
+  editableTableLabel,
+  onEditTableCell,
+  codeCopyAlwaysVisible,
+  showLineNumbers,
+  enabledHighlightLangs,
+  enabledPlugins,
+  theme,
+  onChange,
+}: Props) {
   // ランタイムプラグインの登録/解除を購読し再レンダリングを誘発するための tick
   const [runtimeRev, setRuntimeRev] = useState(0);
   useEffect(
@@ -221,6 +212,25 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
     // html:false のまま、color / background-color だけを持つ span を
     // ホワイトリスト方式で許可する (詳細は utils/colorSpan.ts)。
     instance.use(colorSpanPlugin);
+
+    if (editableTableLabel) {
+      instance.renderer.rules.tr_open = (tokens, index, options, _env, renderer) => {
+        const token = tokens[index];
+        if (token.map) token.attrSet('data-table-line', String(token.map[0]));
+        return renderer.renderToken(tokens, index, options);
+      };
+    }
+
+    instance.renderer.rules.link_close = (tokens, index, options, _env, renderer) => {
+      // Inline link tokens cannot nest. The nearest opening token owns this closing tag.
+      let opening = index - 1;
+      while (opening >= 0 && tokens[opening].type !== 'link_open') opening--;
+      const href = tokens[opening]?.attrGet('href') ?? '';
+      const icon = /^https?:\/\//i.test(href)
+        ? '<span class="markdown-external-link-icon" aria-hidden="true"></span>'
+        : '';
+      return icon + renderer.renderToken(tokens, index, options);
+    };
 
     // ----- 見出しに自動で id を付与（アンカーリンク用） -----
     // 見出しテキストから "slug" を生成し、heading_open に id 属性を追加する。
@@ -517,7 +527,7 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
     return instance;
     // enabledLangSet / lineNumbersEnabled / fenceProviders が変わったら再生成
     // （fence ルールがクロージャで掴むため）
-  }, [enabledLangSet, lineNumbersEnabled, fenceProviders]);
+  }, [enabledLangSet, lineNumbersEnabled, fenceProviders, editableTableLabel]);
 
   const html = useMemo(() => md.render(value), [md, value]);
 
@@ -525,24 +535,6 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
   // 各プラグインの resetInPreview → renderInPreview を順に呼ぶ。
   // テーマや本文 (html) が変わったタイミングで再実行する。
   const previewRef = useRef<HTMLDivElement | null>(null);
-  useImperativeHandle(
-    forwardedRef,
-    () => ({
-      getScrollElement() {
-        return previewRef.current;
-      },
-    }),
-    [],
-  );
-  // プレビュー要素のスクロールを購読し、親 (App) に通知する。
-  // MIX モードでのみ親で利用されるが、購読自体は常に張っても害はない。
-  useEffect(() => {
-    const el = previewRef.current;
-    if (!el) return;
-    const handler = () => onScrollRef.current?.(el);
-    el.addEventListener('scroll', handler, { passive: true });
-    return () => el.removeEventListener('scroll', handler);
-  }, []);
   const pluginTheme: 'dark' | 'light' = theme === 'light' ? 'light' : 'dark';
   // プラグインが本文を編集する用 (例: マインドマップ) に getBody/setBody を渡す。
   // ref 経由で最新値を返し、毎回新しい関数参照にしない (useEffect の依存安定化)。
@@ -594,9 +586,8 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
         target.classList.contains('task-cell-checkbox'))
     ) {
       const indexAttr = target.getAttribute('data-task-index');
+      e.preventDefault();
       if (indexAttr !== null && onChange) {
-        // ブラウザの自動トグルを止め、本文側を更新（戻ってきた本文で正しい状態が描画される）
-        e.preventDefault();
         const idx = Number.parseInt(indexAttr, 10);
         if (Number.isFinite(idx)) {
           onChange(toggleTaskInBody(value, idx));
@@ -741,7 +732,10 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
             ))}
           </div>
         )}
-        <div dangerouslySetInnerHTML={{ __html: html }} />
+        {editableTableLabel && onEditTableCell ? (
+          <EditableMarkdownTable html={html} value={value} onEditCell={onEditTableCell} cellLabel={editableTableLabel} />
+        ) : <div dangerouslySetInnerHTML={{ __html: html }} />}
+        {footer}
       </div>
       {zoomedSrc && (
         <ImageLightbox
@@ -751,9 +745,7 @@ const Preview = forwardRef<PreviewHandle, Props>(function Preview(
       )}
     </>
   );
-});
-
-export default Preview;
+}
 
 interface LightboxProps {
   src: string;

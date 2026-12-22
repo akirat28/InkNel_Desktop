@@ -1,8 +1,10 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
+  Annotation,
   Compartment,
   EditorState,
   Prec,
+  Transaction,
   type Extension,
 } from '@codemirror/state';
 import {
@@ -39,8 +41,12 @@ import {
   selectLineUp,
 } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
-import { markdown } from '@codemirror/lang-markdown';
+import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
+import { GFM } from '@lezer/markdown';
+import { markdownView, renderedCodeSelection, type MarkdownViewOptions } from './markdownView';
 import { oneDark } from '@codemirror/theme-one-dark';
+import { toggleCodeBlock } from '../utils/codeBlockToggle';
+import { markdownChange } from '../utils/markdownChange';
 import type { Theme } from '../settings';
 import { generatePdfThumbnail } from '../utils/pdfThumbnail';
 import Minimap from './Minimap';
@@ -51,11 +57,6 @@ interface Props {
   theme: Theme;
   /** エディタのフォーカス変化を通知（true = focused / false = blurred） */
   onFocusChange?: (focused: boolean) => void;
-  /**
-   * スクロール時に呼ばれる。MIX モードのスクロール同期用。
-   * scrollDOM 要素を渡すので、scrollTop/scrollHeight/clientHeight を直接読める。
-   */
-  onScroll?: (scrollEl: HTMLElement) => void;
   /** エディタ右側にミニマップを表示するか */
   showMinimap?: boolean;
   /** 編集中 (カーソル行) にアンダーラインを表示するか */
@@ -70,6 +71,7 @@ interface Props {
   closeBrackets?: boolean;
   /** Tab の幅 (半角文字何個分か) */
   tabSize?: number;
+  visualMarkdown?: MarkdownViewOptions;
 }
 
 export interface MacroKey {
@@ -528,6 +530,7 @@ export interface EditorHandle {
    * 選択が空の場合は placeholder を挿入し、その範囲を新しい選択にする。
    */
   wrap(before: string, after: string, placeholder?: string): void;
+  toggleCodeBlock(): void;
   /** 選択行（複数行可）の各行頭に prefix を追加。 */
   prefixLine(prefix: string): void;
   /** 現在の選択範囲のテキストを返す（未選択時は空文字）。 */
@@ -583,12 +586,9 @@ export interface EditorHandle {
   /** 保存済みのキーマクロを現在の再生対象としてセットする。 */
   setKeyMacroActions(actions: MacroAction[]): void;
   focus(): void;
-  /**
-   * CodeMirror が実際にスクロールしている DOM 要素を返す。
-   * MIX モードのスクロール同期で使用する。マウント前は null。
-   */
-  getScrollElement(): HTMLElement | null;
 }
+
+const syncValue = Annotation.define<boolean>();
 
 const Editor = forwardRef<EditorHandle, Props>(function Editor(
   {
@@ -596,7 +596,6 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     onChange,
     theme,
     onFocusChange,
-    onScroll,
     showMinimap,
     activeLineUnderline,
     activeLineUnderlineColor,
@@ -604,18 +603,19 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     bracketMatching: optBracketMatching = true,
     closeBrackets: optCloseBrackets = true,
     tabSize: optTabSize = 4,
+    visualMarkdown,
   },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const markdownViewCompartment = useRef(new Compartment());
+  const appliedMarkdownView = useRef(visualMarkdown);
   const viewRef = useRef<EditorView | null>(null);
   const themeCompartmentRef = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const onFocusChangeRef = useRef(onFocusChange);
   onFocusChangeRef.current = onFocusChange;
-  const onScrollRef = useRef(onScroll);
-  onScrollRef.current = onScroll;
   const macroRecordingRef = useRef(false);
   const macroPlayingRef = useRef(false);
   const macroActionsRef = useRef<MacroAction[]>([]);
@@ -836,8 +836,8 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     const state = EditorState.create({
       doc: value,
       extensions: [
-        lineNumbers(),
-        highlightActiveLine(),
+        visualMarkdown ? [] : lineNumbers(),
+        visualMarkdown ? [] : highlightActiveLine(),
         // アクティブ行の行番号側にも背景ハイライトを付ける
         optHighlightActiveLineGutter ? cmHighlightActiveLineGutter() : [],
         // 対になる括弧 (), [], {} やコードフェンス内のかっこをハイライト
@@ -855,10 +855,12 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
           { key: 'Tab', run: tabInCodeBlockCommand },
           { key: 'Shift-Tab', run: shiftTabInCodeBlockCommand },
           ...(optCloseBrackets ? closeBracketsKeymap : []),
+          ...(visualMarkdown ? markdownKeymap : []),
           ...defaultKeymap,
           ...historyKeymap,
         ]),
-        markdown(),
+        markdown(visualMarkdown ? { extensions: GFM } : undefined),
+        markdownViewCompartment.current.of(visualMarkdown ? markdownView(visualMarkdown) : []),
         themeCompartmentRef.current.of(themeExtension(theme)),
         EditorView.lineWrapping,
         focusHandlers,
@@ -866,7 +868,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
         pasteHandlers,
         Prec.high(macroHandlers),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          if (update.transactions.some((tr) => tr.docChanged && !tr.annotation(syncValue))) {
             if (macroRecordingRef.current && !macroPlayingRef.current) {
               if (suppressNextTextMacroRef.current) {
                 suppressNextTextMacroRef.current = false;
@@ -922,7 +924,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
       if (view.hasFocus) return;
       // ボタンや入力欄など、focus を取るべき別要素ならスキップ
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, input, textarea, select, a')) return;
+      if (target?.closest('button, input, textarea, select, a, .markdown-view__block')) return;
       try {
         view.focus();
       } catch {
@@ -931,16 +933,8 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     };
     host.addEventListener('mousedown', hostClick);
 
-    // CodeMirror の実スクロール要素 (.cm-scroller) に scroll を直接購読する。
-    // App 側で querySelector で探したりするとタイミング依存になるので、
-    // ここでアタッチしてコンポーネント自身のライフサイクルに合わせる。
-    const scrollDom = view.scrollDOM;
-    const scrollHandler = () => {
-      onScrollRef.current?.(scrollDom);
-    };
-    scrollDom.addEventListener('scroll', scrollHandler, { passive: true });
     // Minimap が scrollEl を参照できるよう state で持っておく。
-    setScrollHost(scrollDom);
+    setScrollHost(view.scrollDOM);
 
     return () => {
       cancelAnimationFrame(focusRaf);
@@ -949,7 +943,6 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
         macroNoticeTimerRef.current = null;
       }
       host.removeEventListener('mousedown', hostClick);
-      scrollDom.removeEventListener('scroll', scrollHandler);
       view.destroy();
       viewRef.current = null;
       setScrollHost(null);
@@ -966,14 +959,24 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     });
   }, [theme]);
 
-  // 外部から value が変わったとき（ファイル切替時等）に同期
   useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !visualMarkdown || appliedMarkdownView.current === visualMarkdown) return;
+    appliedMarkdownView.current = visualMarkdown;
+    view.dispatch({
+      effects: markdownViewCompartment.current.reconfigure(markdownView(visualMarkdown)),
+    });
+  }, [visualMarkdown]);
+
+  // 外部から value が変わったとき（ファイル切替時等）に同期
+  useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     const current = view.state.doc.toString();
     if (current !== value) {
       view.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
+        changes: markdownChange(current, value),
+        annotations: [syncValue.of(true), Transaction.addToHistory.of(false)],
       });
     }
   }, [value]);
@@ -1007,6 +1010,17 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
             head: from + before.length + inner.length,
           },
         });
+        view.focus();
+      },
+
+      toggleCodeBlock() {
+        const view = viewRef.current;
+        if (!view) return;
+        const block = renderedCodeSelection(view);
+        if (block === null) return;
+        const transaction = toggleCodeBlock(view.state, block);
+        if (!transaction) return;
+        view.dispatch(transaction);
         view.focus();
       },
 
@@ -1225,10 +1239,6 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
       focus() {
         viewRef.current?.focus();
       },
-
-      getScrollElement() {
-        return viewRef.current?.scrollDOM ?? null;
-      },
     }),
     [],
   );
@@ -1238,7 +1248,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
   const underlineEnabled = activeLineUnderline !== false;
   const underlineColor = (activeLineUnderlineColor ?? '').trim();
   return (
-    <div className="editor-pane">
+    <div className={visualMarkdown ? 'editor-pane markdown-view' : 'editor-pane'}>
       <div
         ref={hostRef}
         className="editor"

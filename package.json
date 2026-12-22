@@ -1,7 +1,7 @@
 {
   "name": "inknel-elec",
   "productName": "InkNel",
-  "version": "0.8.6",
+  "version": "0.8.8",
   "private": true,
   "type": "module",
   "description": "Markdown memo app for desktop (Electron) with future cloud sync",
@@ -124,6 +124,7 @@
     "@codemirror/state": "^6.4.1",
     "@codemirror/theme-one-dark": "^6.1.2",
     "@codemirror/view": "^6.34.1",
+    "@lezer/markdown": "1.6.3",
     "adm-zip": "^0.5.17",
     "better-sqlite3": "^11.3.0",
     "codemirror": "^6.0.1",

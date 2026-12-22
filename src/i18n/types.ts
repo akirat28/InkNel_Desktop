@@ -158,11 +158,18 @@ export interface Locale {
     ariaLabel: string;
   };
 
+  previewEditing: {
+    openLink: string;
+    cell: string;
+    label: string;
+    unlock: string;
+    editBlock: string;
+    task: string;
+  };
+
   noteHeader: {
     preview: string;
-    livePreview: string;
     edit: string;
-    livePreviewTitle: string;
     menu: string;
     filenamePlaceholder: string;
     kebabExportPdf: string;
