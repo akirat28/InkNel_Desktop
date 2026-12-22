@@ -3203,6 +3203,7 @@ export default function App() {
   ]);
   const visualMarkdown = useMemo(() => ({
     label: locale.previewEditing.label,
+    loadingLabel: locale.previewEditing.loading,
     editBlockLabel: locale.previewEditing.editBlock,
     openLinkLabel: locale.previewEditing.openLink,
     taskLabel: locale.previewEditing.task,

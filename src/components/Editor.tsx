@@ -40,7 +40,7 @@ import {
   selectLineStart,
   selectLineUp,
 } from '@codemirror/commands';
-import { syntaxTree } from '@codemirror/language';
+import { forceParsing, syntaxTree } from '@codemirror/language';
 import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
 import { GFM } from '@lezer/markdown';
 import { markdownView, renderedCodeSelection, type MarkdownViewOptions } from './markdownView';
@@ -588,6 +588,8 @@ export interface EditorHandle {
   focus(): void;
 }
 
+const MIN_MARKDOWN_SPINNER_MS = 500;
+
 const syncValue = Annotation.define<boolean>();
 
 const Editor = forwardRef<EditorHandle, Props>(function Editor(
@@ -608,6 +610,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const [preparingMarkdown, setPreparingMarkdown] = useState(Boolean(visualMarkdown));
   const markdownViewCompartment = useRef(new Compartment());
   const appliedMarkdownView = useRef(visualMarkdown);
   const viewRef = useRef<EditorView | null>(null);
@@ -641,8 +644,8 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     }, 1000);
   };
 
-  // 初回マウント時にのみ EditorView を生成
-  useEffect(() => {
+  // 初回描画前に EditorView を生成する。
+  useLayoutEffect(() => {
     if (!hostRef.current) return;
     const host = hostRef.current;
 
@@ -900,20 +903,32 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     });
     viewRef.current = view;
 
-    // ----- マウント直後の自動フォーカス -----
-    // Windows / Electron 環境で「edit に切り替えても CodeMirror に
-    // フォーカスが入らずカーソルも見えない、ツールバーも反応しない」
-    // という症状が出るため、明示的に focus を取りに行く。
-    // requestAnimationFrame で 1 フレーム待つのは、親の表示モード切替や
-    // タブ切替直後にレイアウト/可視性が確定する前に focus を呼ぶと
-    // 一部環境で focus イベントが発火しないため。
-    const focusRaf = requestAnimationFrame(() => {
-      try {
+    // Keep raw Markdown and unmounted widgets out of the first visible frame.
+    let spinnerStartedAt: number | null = null;
+    let stableViewportEnd: number | null = null;
+    let initialFrame = requestAnimationFrame(revealAndFocus);
+
+    function revealAndFocus(frameTime: number) {
+      if (!visualMarkdown) {
         view.focus();
-      } catch {
-        /* destroy 直後等の race 対策 */
+        return;
       }
-    });
+
+      // Count from the first frame in which the spinner can be painted.
+      spinnerStartedAt ??= frameTime;
+      const elapsed = frameTime - spinnerStartedAt;
+      const end = view.viewport.to;
+      const parsed = forceParsing(view, end, 12);
+      const ready = parsed && !view.contentDOM.querySelector('.markdown-view__block:empty');
+      // Let CodeMirror measure the rendered widgets before showing the viewport.
+      const stable = stableViewportEnd === end;
+      stableViewportEnd = ready ? end : null;
+      if (!ready || !stable || elapsed < MIN_MARKDOWN_SPINNER_MS) {
+        initialFrame = requestAnimationFrame(revealAndFocus);
+        return;
+      }
+      setPreparingMarkdown(false);
+    }
 
     // ----- ホスト div クリックで強制フォーカス -----
     // CodeMirror の .cm-content より外側 (上下の余白、minimap の隙間など)
@@ -937,7 +952,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     setScrollHost(view.scrollDOM);
 
     return () => {
-      cancelAnimationFrame(focusRaf);
+      cancelAnimationFrame(initialFrame);
       if (macroNoticeTimerRef.current !== null) {
         window.clearTimeout(macroNoticeTimerRef.current);
         macroNoticeTimerRef.current = null;
@@ -949,6 +964,11 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const isVisualMarkdown = Boolean(visualMarkdown);
+  useLayoutEffect(() => {
+    if (isVisualMarkdown && !preparingMarkdown) viewRef.current?.focus();
+  }, [isVisualMarkdown, preparingMarkdown]);
 
   // theme prop が変わったら Compartment を reconfigure
   useEffect(() => {
@@ -1248,10 +1268,14 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
   const underlineEnabled = activeLineUnderline !== false;
   const underlineColor = (activeLineUnderlineColor ?? '').trim();
   return (
-    <div className={visualMarkdown ? 'editor-pane markdown-view' : 'editor-pane'}>
+    <div
+      className={visualMarkdown ? 'editor-pane markdown-view' : 'editor-pane'}
+      data-preparing-markdown={preparingMarkdown || undefined}
+    >
       <div
         ref={hostRef}
         className="editor"
+        aria-busy={preparingMarkdown || undefined}
         data-active-line-underline={underlineEnabled ? 'on' : 'off'}
         style={
           underlineColor
@@ -1259,6 +1283,12 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
             : undefined
         }
       />
+      {preparingMarkdown && visualMarkdown && (
+        <div className="markdown-view__loading" role="status">
+          <span className="markdown-view__spinner" aria-hidden="true" />
+          {visualMarkdown.loadingLabel}
+        </div>
+      )}
       {macroNotice && (
         <div className="editor-macro-notice" role="status">
           {macroNotice}

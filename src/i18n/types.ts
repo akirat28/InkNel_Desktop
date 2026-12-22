@@ -159,6 +159,7 @@ export interface Locale {
   };
 
   previewEditing: {
+    loading: string;
     openLink: string;
     cell: string;
     label: string;

@@ -5819,6 +5819,46 @@ body.is-selection-contained .is-selection-root {
   padding: 6px clamp(14px, 5vw, 48px) 24px;
 }
 
+.markdown-view[data-preparing-markdown] .cm-scroller {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.markdown-view__loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
+.markdown-view__spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .markdown-view__spinner {
+    animation: note-sync-spin 0.8s linear infinite;
+  }
+
+  .markdown-view:not([data-preparing-markdown]) .cm-scroller {
+    animation: markdown-view-reveal 180ms ease-out both;
+  }
+}
+
+@keyframes markdown-view-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .markdown-view .cm-line {
   padding-inline: 0;
 }

@@ -10,6 +10,7 @@ import { slugifyForAnchor } from './Preview';
 
 export interface MarkdownViewOptions {
   label: string;
+  loadingLabel: string;
   editBlockLabel: string;
   openLinkLabel: string;
   taskLabel: string;

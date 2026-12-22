@@ -140,6 +140,7 @@ const ja: Locale = {
     ariaLabel: 'ノートのタグ',
   },
   previewEditing: {
+    loading: 'ビューを準備中…',
     openLink: 'リンクを開く',
     cell: 'セルを編集',
     label: 'ノート本文',

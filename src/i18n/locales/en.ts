@@ -140,6 +140,7 @@ const en: Locale = {
     ariaLabel: 'Note tags',
   },
   previewEditing: {
+    loading: 'Preparing view…',
     openLink: 'Open link',
     cell: 'Edit cell',
     label: 'Note body',
