@@ -46,6 +46,7 @@ import { GFM } from '@lezer/markdown';
 import { markdownView, renderedCodeSelection, type MarkdownViewOptions } from './markdownView';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { toggleCodeBlock } from '../utils/codeBlockToggle';
+import { changeHeadingMarkers } from '../utils/headingMarkers';
 import { markdownChange } from '../utils/markdownChange';
 import type { Theme } from '../settings';
 import { generatePdfThumbnail } from '../utils/pdfThumbnail';
@@ -531,6 +532,8 @@ export interface EditorHandle {
    */
   wrap(before: string, after: string, placeholder?: string): void;
   toggleCodeBlock(): void;
+  /** 選択行の見出しレベルを変更する。0 は本文に戻す。 */
+  setHeading(level: number): void;
   /** 選択行（複数行可）の各行頭に prefix を追加。 */
   prefixLine(prefix: string): void;
   /** 現在の選択範囲のテキストを返す（未選択時は空文字）。 */
@@ -1041,6 +1044,20 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
         const transaction = toggleCodeBlock(view.state, block);
         if (!transaction) return;
         view.dispatch(transaction);
+        view.focus();
+      },
+
+      setHeading(level: number) {
+        const view = viewRef.current;
+        if (!view) return;
+        const { state } = view;
+        const edits = changeHeadingMarkers(state, level);
+        if (edits.length > 0) {
+          const changes = state.changes(edits);
+          const { main } = state.selection;
+          const selection = level && main.empty ? { anchor: changes.mapPos(main.head, 1) } : undefined;
+          view.dispatch({ changes, selection });
+        }
         view.focus();
       },
 

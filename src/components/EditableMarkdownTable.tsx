@@ -36,7 +36,7 @@ export default function EditableMarkdownTable({ html, value, onEditCell, cellLab
       {sections.map(({ kind: Section, rows }) => (
         <Section key={Section}>
           {rows.map(({ line, cells }) => (
-            <tr key={line}>
+            <tr key={line} data-table-line={line}>
               {cells.map((cell, column) => {
                 const Cell = Section === 'thead' ? 'th' : 'td';
                 const editing = edit?.row === line && edit.column === column ? edit : null;

@@ -364,23 +364,26 @@ export default function EditorToolbar({
       {...(disabled ? { inert: '' } : {})}
     >
       <div className="md-toolbar__group">
-        <ToolBtn label="見出し1 (#)" onClick={() => prefix('# ')}>
+        <ToolBtn label="見出し1 (#)" onClick={() => editorRef.current?.setHeading(1)}>
           H1
         </ToolBtn>
-        <ToolBtn label="見出し2 (##)" onClick={() => prefix('## ')}>
+        <ToolBtn label="見出し2 (##)" onClick={() => editorRef.current?.setHeading(2)}>
           H2
         </ToolBtn>
-        <ToolBtn label="見出し3 (###)" onClick={() => prefix('### ')}>
+        <ToolBtn label="見出し3 (###)" onClick={() => editorRef.current?.setHeading(3)}>
           H3
         </ToolBtn>
-        <ToolBtn label="見出し4 (####)" onClick={() => prefix('#### ')}>
+        <ToolBtn label="見出し4 (####)" onClick={() => editorRef.current?.setHeading(4)}>
           H4
         </ToolBtn>
-        <ToolBtn label="見出し5 (#####)" onClick={() => prefix('##### ')}>
+        <ToolBtn label="見出し5 (#####)" onClick={() => editorRef.current?.setHeading(5)}>
           H5
         </ToolBtn>
-        <ToolBtn label="見出し6 (######)" onClick={() => prefix('###### ')}>
+        <ToolBtn label="見出し6 (######)" onClick={() => editorRef.current?.setHeading(6)}>
           H6
+        </ToolBtn>
+        <ToolBtn label="見出しを本文に戻す" onClick={() => editorRef.current?.setHeading(0)}>
+          TXT
         </ToolBtn>
       </div>
 

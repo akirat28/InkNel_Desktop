@@ -5975,7 +5975,25 @@ body.is-selection-contained .is-selection-root {
 
 /* Keep a scrollable preview from expanding CodeMirror to its content width. */
 .markdown-view__block {
+  position: relative;
   contain: inline-size;
+}
+
+.markdown-view__widget-source {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+@media print {
+  .markdown-view__widget-source {
+    display: none;
+  }
 }
 
 .markdown-view__block > .preview {

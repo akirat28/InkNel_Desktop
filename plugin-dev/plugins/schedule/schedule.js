@@ -440,23 +440,25 @@ function ensureStyle() {
 /* 編集モーダル: 既定 480px 幅・高さは内容に合わせる。右下のつまみをドラッグして
    幅 / 高さを変更でき、変更したサイズは次回も使う (localStorage)。
    画面 (ウィンドウ) 全体に重ねて表示するので、スケジュール枠の大きさに縛られない。 */
-.schedule-form { position: relative; display: flex; flex-direction: column; background: var(--bg-elevated, #2a2a2a); border: 1px solid var(--border, #555); border-radius: 8px; padding: 24px; width: 480px; min-width: min(${FORM_MIN_W}px, 95vw); min-height: ${FORM_MIN_H}px; max-width: 95vw; max-height: 95vh; box-shadow: 0 8px 24px rgba(0,0,0,0.5); overflow: auto; box-sizing: border-box; color: var(--fg, #eee); }
+.schedule-form { position: relative; display: flex; flex-direction: column; background: var(--bg-elevated, #2a2a2a); border: 1px solid var(--border, #555); border-radius: 8px; width: 480px; min-width: min(${FORM_MIN_W}px, 95vw); min-height: min(var(--schedule-form-min-height, ${FORM_MIN_H}px), 95vh); max-width: 95vw; max-height: 95vh; box-shadow: 0 8px 24px rgba(0,0,0,0.5); box-sizing: border-box; color: var(--fg, #eee); }
+.schedule-form-content { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 20px clamp(12px, 4.5vw, 24px); border-radius: inherit; overflow: auto; }
+.schedule-form-content > * { flex-shrink: 0; }
 /* コメント欄はモーダルを縦に広げた分だけ伸びる */
-.schedule-form-row--grow { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-.schedule-form-row--grow textarea { height: 100%; }
+.schedule-form-row--grow { flex: 1 0 auto; grid-template-rows: minmax(auto, 1fr); align-items: stretch; }
+.schedule-form-row--grow textarea { height: 100%; resize: none; overflow: hidden; }
 /* 右下のサイズ変更つまみ (マウス / タッチ両対応) */
 .schedule-form-resize { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; opacity: 0.6; background: linear-gradient(135deg, transparent 0 45%, var(--fg-muted, #888) 45% 52%, transparent 52% 64%, var(--fg-muted, #888) 64% 71%, transparent 71% 83%, var(--fg-muted, #888) 83% 90%, transparent 90%); }
 .schedule-form-resize:hover, .schedule-form-resize.is-active { opacity: 1; }
 .schedule-form h4 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--fg, #eee); }
-.schedule-form-row { display: grid; grid-template-columns: 80px 1fr; gap: 8px; margin-bottom: 8px; align-items: center; }
+.schedule-form-row { display: grid; grid-template-columns: clamp(52px, 22%, 80px) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; align-items: center; }
 .schedule-form-row label { font-size: 12px; color: var(--fg-muted, #aaa); }
-.schedule-form-row input, .schedule-form-row textarea { width: 100%; padding: 6px 8px; background: var(--bg, #1e1e1e); color: var(--fg, #eee); border: 1px solid var(--border, #555); border-radius: 4px; font-family: inherit; font-size: 12px; outline: none; box-sizing: border-box; }
+.schedule-form-row input, .schedule-form-row textarea { width: 100%; min-width: 0; padding: 6px 8px; background: var(--bg, #1e1e1e); color: var(--fg, #eee); border: 1px solid var(--border, #555); border-radius: 4px; font-family: inherit; font-size: 12px; outline: none; box-sizing: border-box; }
 .schedule-form-row input { height: 28px; padding: 0 8px; }
-.schedule-form-row textarea { resize: vertical; min-height: 56px; line-height: 1.4; }
+.schedule-form-row textarea { min-height: 56px; line-height: 1.4; }
 .schedule-form-row input:focus, .schedule-form-row textarea:focus { border-color: var(--accent, #569cd6); }
 .schedule-form-row--align-start { align-items: start; }
 .schedule-form-row--align-start label { padding-top: 4px; }
-.schedule-time-range { display: flex; gap: 8px; align-items: center; }
+.schedule-time-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* カラーパレット (8 色プリセット) */
 .schedule-color-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .schedule-color-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; flex-shrink: 0; }
@@ -464,14 +466,12 @@ function ensureStyle() {
 .schedule-color-swatch.is-active { border-color: var(--fg, #fff); box-shadow: 0 0 0 2px rgba(0,0,0,0.5) inset; }
 .schedule-color-swatch--default { background: var(--accent, #569cd6); }
 /* カスタム TimePicker: 時 / 分 を 2 つの select として並べる */
-.schedule-timepicker { display: inline-flex; align-items: center; gap: 4px; background: var(--bg, #1e1e1e); border: 1px solid var(--border, #555); border-radius: 4px; padding: 2px 6px; }
+.schedule-timepicker { display: inline-flex; flex: 1 1 74px; min-width: 74px; max-width: 108px; align-items: center; gap: 4px; background: var(--bg, #1e1e1e); border: 1px solid var(--border, #555); border-radius: 4px; padding: 2px 6px; }
 .schedule-timepicker:focus-within { border-color: var(--accent, #569cd6); }
-.schedule-timepicker select { background: transparent; color: var(--fg, #eee); border: none; outline: none; font-family: inherit; font-size: 13px; padding: 4px 2px; cursor: pointer; appearance: none; -webkit-appearance: none; text-align: center; }
+.schedule-timepicker select { flex: 1 1 0; min-width: 0; background: transparent; color: var(--fg, #eee); border: none; outline: none; font-family: inherit; font-size: 13px; padding: 4px 2px; cursor: pointer; appearance: none; -webkit-appearance: none; text-align: center; }
 .schedule-timepicker select::-ms-expand { display: none; }
 .schedule-timepicker__sep { color: var(--fg-muted, #888); font-weight: 600; }
-.schedule-timepicker__h { width: 38px; }
-.schedule-timepicker__m { width: 38px; }
-.schedule-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.schedule-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .schedule-form-actions button { height: 30px; padding: 0 14px; border-radius: 4px; font-size: 12px; cursor: pointer; font-family: inherit; }
 .schedule-btn-primary { background: var(--accent, #569cd6); color: #fff; border: 1px solid var(--accent, #569cd6); }
 .schedule-btn-primary:hover { filter: brightness(1.1); }
@@ -944,6 +944,8 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     overlay.className = 'schedule-overlay';
     const form = document.createElement('div');
     form.className = 'schedule-form';
+    const content = document.createElement('div');
+    content.className = 'schedule-form-content';
 
     const heading = document.createElement('h4');
     heading.textContent = initial.mode === 'edit' ? '予定を編集' : '予定を追加';
@@ -1037,18 +1039,28 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     commentInput.rows = 3;
     commentInput.placeholder = 'メモ / 議題 / 参加者など (タイムラインには表示されません)';
     commentInput.value = initial.comment || '';
-    // 内容量に応じて自動で高さを伸縮させる。手動リサイズは無効化 (auto-fit に統一)。
-    commentInput.style.resize = 'none';
-    commentInput.style.overflow = 'hidden';
-    // (モーダルを縦に広げた時は欄も伸びるよう、内容に必要な高さは min-height で確保する)
-    const autoResizeComment = () => {
+    let commentWidth = 0;
+    const fitFormToContent = () => {
+      commentWidth = commentInput.clientWidth;
+      // モーダルに合わせて伸びた高さを除き、折り返した本文に必要な高さだけを測る。
+      commentInput.style.height = '0px';
       commentInput.style.minHeight = '0px';
+      const borderHeight = commentInput.offsetHeight - commentInput.clientHeight;
       commentInput.style.minHeight =
-        Math.max(56, commentInput.scrollHeight + 2) + 'px';
+        Math.max(56, commentInput.scrollHeight + borderHeight) + 'px';
+      commentInput.style.height = '';
+
+      // 一時的に縦方向の伸縮を外し、現在の幅で各行が収まる最小の高さを測る。
+      content.style.flex = 'none';
+      const requiredHeight = content.getBoundingClientRect().height + form.offsetHeight - form.clientHeight;
+      content.style.flex = '';
+      form.style.setProperty('--schedule-form-min-height', Math.max(FORM_MIN_H, Math.ceil(requiredHeight)) + 'px');
     };
-    commentInput.addEventListener('input', autoResizeComment);
-    // モーダル表示直後 (DOM 接続後) に scrollHeight を測って初期高さを合わせる
-    setTimeout(autoResizeComment, 0);
+    const fitAfterWidthChange = () => {
+      if (commentInput.clientWidth !== commentWidth) fitFormToContent();
+    };
+    commentInput.addEventListener('input', fitFormToContent);
+    const commentObserver = new ResizeObserver(fitAfterWidthChange);
     commentRow.append(commentLabel, commentInput);
 
     // アクション
@@ -1077,7 +1089,8 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     sizeGrip.className = 'schedule-form-resize';
     sizeGrip.title = 'ドラッグでサイズを変更';
 
-    form.append(heading, timeRow, titleRow, locRow, colorRow, commentRow, actions, sizeGrip);
+    content.append(heading, timeRow, titleRow, locRow, colorRow, commentRow, actions);
+    form.append(content, sizeGrip);
     overlay.append(form);
     // スケジュール枠ではなく画面全体に重ねる (枠が小さい横表示でも窮屈にならない)。
     // プレビューは contain: paint のため、枠内に置くと position: fixed が効かない。
@@ -1089,6 +1102,8 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
       form.style.width = savedSize.w + 'px';
       form.style.height = savedSize.h + 'px';
     }
+    fitFormToContent();
+    commentObserver.observe(commentInput);
 
     sizeGrip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -1110,6 +1125,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
         );
         form.style.width = w + 'px';
         form.style.height = h + 'px';
+        fitAfterWidthChange();
       };
       const onUp = () => {
         sizeGrip.removeEventListener('pointermove', onMove);
@@ -1132,6 +1148,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     }, 500);
     const close = () => {
       clearInterval(orphanTimer);
+      commentObserver.disconnect();
       overlay.remove();
     };
     cancelBtn.addEventListener('click', close);

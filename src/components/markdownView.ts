@@ -1,6 +1,6 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
-import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
+import { StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { markdownChange } from '../utils/markdownChange';
@@ -21,7 +21,12 @@ export interface MarkdownViewOptions {
   ) => ReactNode;
 }
 
-const renderedBlocks = new WeakMap<HTMLElement, { root: Root; markdown: string; codeBlock: boolean }>();
+const renderedBlocks = new WeakMap<HTMLElement, {
+  root: Root;
+  markdown: string;
+  codeBlock: boolean;
+  fenced: boolean;
+}>();
 
 class RenderedBlock extends WidgetType {
   constructor(
@@ -30,13 +35,15 @@ class RenderedBlock extends WidgetType {
     private start: number,
     private table: boolean,
     private codeBlock: boolean,
+    private fenced: boolean,
   ) {
     super();
   }
 
   eq(other: RenderedBlock) {
     return this.markdown === other.markdown && this.options === other.options &&
-      this.start === other.start && this.table === other.table && this.codeBlock === other.codeBlock;
+      this.start === other.start && this.table === other.table && this.codeBlock === other.codeBlock &&
+      this.fenced === other.fenced;
   }
 
   toDOM(view: EditorView) {
@@ -65,7 +72,7 @@ class RenderedBlock extends WidgetType {
     });
 
     const root = createRoot(element);
-    const block = { root, markdown: this.markdown, codeBlock: this.codeBlock };
+    const block = { root, markdown: this.markdown, codeBlock: this.codeBlock, fenced: this.fenced };
     renderedBlocks.set(element, block);
     this.render(block, element, view);
     return element;
@@ -197,6 +204,156 @@ function referenceLabel(text: string): string {
   return text.trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
+const showSourceLine = StateEffect.define<number | null>();
+const sourceHoverExcludedFence = /^[ \t]*(?:`{3,}|~{3,})[ \t]*(?:math|tex|latex|mermaid|schedule|mindmap)(?=\s|$)/i;
+
+function renderedSource(widget: HTMLElement, target: Element, y: number) {
+  const block = renderedBlocks.get(widget);
+  if (!block) return;
+  if (block.fenced && sourceHoverExcludedFence.test(block.markdown)) return;
+  const row = target.closest<HTMLTableRowElement>('tr[data-table-line]');
+  if (row) {
+    const line = Number(row.dataset.tableLine);
+    const source = block.markdown.split('\n')[line];
+    return { line, source, bounds: row.getBoundingClientRect(), style: getComputedStyle(row.cells[0]) };
+  }
+
+  const pre = target.closest<HTMLElement>('.code-block-wrap > pre');
+  const code = pre?.querySelector('code');
+  if (pre && code && block.codeBlock) {
+    const bounds = pre.getBoundingClientRect();
+    const style = getComputedStyle(pre);
+    const codeStyle = getComputedStyle(code);
+    const lineHeight = parseFloat(code.matches('.with-line-numbers') ? codeStyle.lineHeight : style.lineHeight);
+    const top = bounds.top + pre.clientTop + parseFloat(style.paddingTop);
+    const bottom = top + pre.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (y < top || y >= bottom) return;
+    const rowIndex = Math.floor((y - top) / lineHeight);
+    const line = rowIndex + Number(block.fenced);
+    const left = bounds.left + pre.clientLeft + parseFloat(style.paddingLeft);
+    return {
+      line,
+      source: block.markdown.split('\n')[line],
+      bounds: new DOMRect(left, top + rowIndex * lineHeight, pre.clientWidth - 2 * parseFloat(style.paddingLeft), lineHeight),
+      style: codeStyle,
+      lineHeight: `${lineHeight}px`,
+      background: style.backgroundColor,
+    };
+  }
+
+  return {
+    line: 0,
+    source: block.markdown,
+    bounds: widget.getBoundingClientRect(),
+    style: getComputedStyle(widget),
+  };
+}
+
+function sourceAtPointer(view: EditorView, target: Element, y: number) {
+  const widget = target.closest<HTMLElement>('.markdown-view__block');
+  if (widget && view.contentDOM.contains(widget)) {
+    const row = renderedSource(widget, target, y);
+    if (row?.source?.trim()) {
+      const from = view.state.doc.lineAt(view.posAtDOM(widget)).number + row.line;
+      return { from, widget, row };
+    }
+    return;
+  }
+
+  const line = target.closest('.cm-line');
+  if (line && view.contentDOM.contains(line)) {
+    const source = view.state.doc.lineAt(view.posAtDOM(line));
+    if (source.text.trim()) return { from: source.number };
+  }
+}
+
+const markdownSourceHover = ViewPlugin.fromClass(class {
+  private listeners = new AbortController();
+  private timer: number | undefined;
+  private activeLine: number | undefined;
+  private inlineSource: HTMLElement | undefined;
+
+  constructor(private view: EditorView) {
+    const { contentDOM, scrollDOM } = view;
+    const { signal } = this.listeners;
+    // Rendered widgets handle their own events and are skipped by CodeMirror's observers.
+    contentDOM.addEventListener('pointermove', (event) => this.move(event), { signal });
+    contentDOM.addEventListener('pointerleave', () => this.clear(), { signal });
+    contentDOM.addEventListener('pointerdown', (event) => {
+      if (!this.isOverActiveLine(event)) this.clear();
+    }, { capture: true, signal });
+    scrollDOM.addEventListener('scroll', () => this.clear(), { capture: true, signal });
+    window.addEventListener('blur', () => this.clear(), { signal });
+  }
+
+  private reset() {
+    window.clearTimeout(this.timer);
+    this.inlineSource?.remove();
+    this.inlineSource = undefined;
+    this.activeLine = undefined;
+  }
+
+  private clear() {
+    const restoreLine = this.activeLine !== undefined && !this.inlineSource;
+    this.reset();
+    if (restoreLine) this.view.dispatch({ effects: showSourceLine.of(null) });
+  }
+
+  private isOverActiveLine(event: PointerEvent) {
+    if (this.activeLine === undefined || (this.inlineSource && !this.inlineSource.isConnected)) return false;
+    // A drag can capture pointer events on the original element after the mouse has left.
+    const target = this.view.dom.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+    return target !== null && sourceAtPointer(this.view, target, event.clientY)?.from === this.activeLine;
+  }
+
+  private move(event: PointerEvent) {
+    if (event.pointerType !== 'mouse' || this.isOverActiveLine(event)) return;
+    this.clear();
+    if (event.buttons) return;
+    const view = this.view;
+    const { clientX: x, clientY: y } = event;
+    this.timer = window.setTimeout(() => {
+      const target = view.dom.ownerDocument.elementFromPoint(x, y);
+      const hit = target && !target.closest('.preview__cell-input') && sourceAtPointer(view, target, y);
+      if (!hit) return;
+      this.activeLine = hit.from;
+
+      if (!hit.widget) {
+        view.dispatch({ effects: showSourceLine.of(hit.from) });
+        return;
+      }
+
+      // Keep the rendered widget in place while substituting the hovered row visually.
+      const { bounds, style, source, lineHeight, background } = hit.row;
+      const host = hit.widget.getBoundingClientRect();
+      const inline = view.dom.ownerDocument.createElement('div');
+      inline.className = 'markdown-view__widget-source';
+      inline.textContent = source ?? '';
+      Object.assign(inline.style, {
+        top: `${bounds.top - host.top}px`,
+        left: `${bounds.left - host.left}px`,
+        width: `${bounds.width}px`,
+        height: `${bounds.height}px`,
+        padding: hit.row.style.padding,
+        font: style.font,
+        lineHeight: lineHeight ?? style.lineHeight,
+        backgroundColor: background,
+      });
+      hit.widget.append(inline);
+      this.inlineSource = inline;
+    }, 500);
+  }
+
+  update(update: ViewUpdate) {
+    if (update.docChanged || update.transactions.some((transaction) => transaction.reconfigured)) this.reset();
+  }
+
+  destroy() {
+    this.listeners.abort();
+    this.reset();
+  }
+});
+
 const inlineStyles: Record<string, string> = {
   StrongEmphasis: 'strong',
   Emphasis: 'emphasis',
@@ -210,7 +367,13 @@ const inlineStyles: Record<string, string> = {
 const inlineMarkers = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark', 'HeaderMark', 'QuoteMark']);
 const previewBlocks = new Set(['Table', 'FencedCode', 'CodeBlock', 'HorizontalRule', 'Image']);
 
-function decorate(state: EditorState, options: MarkdownViewOptions) {
+function decorate(
+  state: EditorState,
+  options: MarkdownViewOptions,
+  sourceLine: number | null = null,
+  restoredLine: number | null = null,
+) {
+  const source = sourceLine === null ? null : state.doc.line(sourceLine);
   const marks: Range<Decoration>[] = [];
   const hidden: Range<Decoration>[] = [];
   const tableRanges: Range<Decoration>[] = [];
@@ -240,16 +403,25 @@ function decorate(state: EditorState, options: MarkdownViewOptions) {
     return references.get(referenceLabel(label)) ?? '';
   };
 
+  if (source) marks.push(Decoration.line({ class: 'markdown-view__source-line' }).range(source.from));
+
   const hide = (from: number, to: number, widget?: WidgetType, always = false) => {
-    if (from >= to || state.doc.lineAt(from).to < to) return;
+    const line = state.doc.lineAt(from);
+    if (from >= to || line.to < to || line.number === sourceLine) return;
     // Let the user finish selecting or moving through syntax already under the caret.
-    if (!widget && !always && state.selection.ranges.some((range) =>
+    if (!widget && !always && line.number !== restoredLine && state.selection.ranges.some((range) =>
       (range.head > from && range.head < to) || (range.anchor > from && range.anchor < to),
     )) return;
     hidden.push(Decoration.replace({ widget }).range(from, to));
   };
   const mark = (from: number, to: number, style: string, attributes?: Record<string, string>) => {
-    if (from < to) marks.push(Decoration.mark({ class: 'markdown-view__' + style, attributes }).range(from, to));
+    const decoration = Decoration.mark({ class: 'markdown-view__' + style, attributes });
+    if (!source || to <= source.from || from >= source.to) {
+      if (from < to) marks.push(decoration.range(from, to));
+      return;
+    }
+    if (from < source.from) marks.push(decoration.range(from, source.from));
+    if (to > source.to) marks.push(decoration.range(source.to, to));
   };
   const lineStyle = (from: number, to: number, style: string) => {
     const last = state.doc.lineAt(to).number;
@@ -281,6 +453,7 @@ function decorate(state: EditorState, options: MarkdownViewOptions) {
             block: true,
             widget: new RenderedBlock(
               value, options, first.from, name === 'Table', name === 'FencedCode' || name === 'CodeBlock',
+              name === 'FencedCode',
             ),
           }).range(first.from, last.to);
           marks.push(range);
@@ -321,7 +494,8 @@ function decorate(state: EditorState, options: MarkdownViewOptions) {
           hide(from, delimiters[0].to);
           hide(delimiters[1].from, to);
         }
-        if ((link || isStandaloneUrl) && /^https?:\/\//i.test(href)) {
+        if ((link || isStandaloneUrl) && /^https?:\/\//i.test(href) &&
+            state.doc.lineAt(to).number !== sourceLine) {
           marks.push(Decoration.widget({ widget: new OpenLink(href, options.openLinkLabel), side: 1 }).range(to));
         }
       }
@@ -348,6 +522,7 @@ function decorate(state: EditorState, options: MarkdownViewOptions) {
   }
 
   return {
+    sourceLine,
     decorations: Decoration.set([...marks, ...hidden], true),
     atomic: Decoration.set([...hidden, ...tableRanges], true),
   };
@@ -357,9 +532,14 @@ export function markdownView(options: MarkdownViewOptions): Extension {
   const decorations = StateField.define<ReturnType<typeof decorate>>({
     create: (state) => decorate(state, options),
     update(value, transaction) {
-      return transaction.docChanged || transaction.selection ||
+      const hover = transaction.effects.find((effect) => effect.is(showSourceLine));
+      const sourceLine = transaction.docChanged || transaction.reconfigured
+        ? null : hover ? hover.value : value.sourceLine;
+      // A click can place the caret inside a delimiter revealed by the hover.
+      const restoredLine = hover && hover.value === null ? value.sourceLine : null;
+      return sourceLine !== value.sourceLine || transaction.docChanged || transaction.selection ||
         syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
-        ? decorate(transaction.state, options)
+        ? decorate(transaction.state, options, sourceLine, restoredLine)
         : value;
     },
     provide: (field) => [
@@ -369,6 +549,7 @@ export function markdownView(options: MarkdownViewOptions): Extension {
   });
   return [
     decorations,
+    markdownSourceHover,
     EditorView.contentAttributes.of({ 'aria-label': options.label }),
     EditorView.domEventHandlers({
       click(event, view) {
