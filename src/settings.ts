@@ -19,7 +19,6 @@ export type AiProvider =
   | 'general'
   | 'chatgpt'
   | 'claudeCode'
-  | 'copilot'
   | 'gemini';
 
 export interface AiProviderOption {
@@ -31,7 +30,6 @@ export const AI_PROVIDER_OPTIONS: AiProviderOption[] = [
   { value: 'general', label: '一般的なAI' },
   { value: 'chatgpt', label: 'ChatGPT' },
   { value: 'claudeCode', label: 'ClaudeCode' },
-  { value: 'copilot', label: 'Copilot' },
   { value: 'gemini', label: 'Gemini' },
 ];
 
@@ -52,7 +50,6 @@ export const DEFAULT_AI_PROVIDER_SETTINGS: Record<AiProvider, AiProviderSettings
   general: { token: '', endpoint: '', model: '', basePrompt: '' },
   chatgpt: { token: '', endpoint: '', model: '', basePrompt: '' },
   claudeCode: { token: '', endpoint: '', model: '', basePrompt: '' },
-  copilot: { token: '', endpoint: '', model: '', basePrompt: '' },
   gemini: { token: '', endpoint: '', model: '', basePrompt: '' },
 };
 
@@ -836,7 +833,6 @@ function parseAiProvider(
     v === 'general' ||
     v === 'chatgpt' ||
     v === 'claudeCode' ||
-    v === 'copilot' ||
     v === 'gemini'
   ) {
     return v;
@@ -864,7 +860,6 @@ function parseAiProviderSettings(
     general: { ...DEFAULT_AI_PROVIDER_SETTINGS.general },
     chatgpt: { ...DEFAULT_AI_PROVIDER_SETTINGS.chatgpt },
     claudeCode: { ...DEFAULT_AI_PROVIDER_SETTINGS.claudeCode },
-    copilot: { ...DEFAULT_AI_PROVIDER_SETTINGS.copilot },
     gemini: { ...DEFAULT_AI_PROVIDER_SETTINGS.gemini },
   };
   const rawStr = raw['ai.providerSettings'];
@@ -872,8 +867,15 @@ function parseAiProviderSettings(
     try {
       const parsed = JSON.parse(rawStr) as unknown;
       if (parsed && typeof parsed === 'object') {
+        const saved = { ...(parsed as Record<string, unknown>) };
+        // 廃止した Copilot を使用中だった場合は、同じ OpenAI 互換の general に
+        // 接続設定を引き継ぐ (general が設定済みならそちらを優先)。
+        if (raw['ai.provider'] === 'copilot' && saved.copilot) {
+          const general = saved.general as Partial<AiProviderSettings> | undefined;
+          if (!general?.token && !general?.endpoint) saved.general = saved.copilot;
+        }
         for (const key of Object.keys(base) as AiProvider[]) {
-          const v = (parsed as Record<string, unknown>)[key];
+          const v = saved[key];
           if (v && typeof v === 'object') {
             const vv = v as Record<string, unknown>;
             base[key] = {

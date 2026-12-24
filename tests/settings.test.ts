@@ -12,6 +12,21 @@ describe('parseSettings', () => {
     expect(parseSettings({})).toEqual(DEFAULT_SETTINGS);
   });
 
+  test('廃止した Copilot の接続設定は未設定の一般的なAIに引き継ぐ', () => {
+    const copilot = { token: 'c', endpoint: 'https://gateway.example/v1/chat/completions', model: 'm', basePrompt: 'p' };
+    const parse = (general: object) => parseSettings({
+      'ai.provider': 'copilot',
+      'ai.providerSettings': JSON.stringify({ general, copilot }),
+    });
+    const migrated = parse({ token: '', endpoint: '', model: '', basePrompt: '' });
+    expect(migrated.aiProvider).toBe('general');
+    expect(migrated.aiProviderSettings.general).toEqual(copilot);
+    expect(migrated.aiProviderSettings).not.toHaveProperty('copilot');
+
+    const own = { token: 'g', endpoint: '', model: 'x', basePrompt: '' };
+    expect(parse(own).aiProviderSettings.general).toEqual(own);
+  });
+
   test('既知の値を正しくパースする', () => {
     const parsed = parseSettings({
       'appearance.theme': 'light',

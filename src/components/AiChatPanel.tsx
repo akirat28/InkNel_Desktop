@@ -225,7 +225,7 @@ function getActiveModelName(settings: AppSettings): string {
   return resolveAiModel(settings.aiProvider, getActiveAiSettings(settings).model);
 }
 
-/** 現在のAIプロバイダの表示用ラベル（一般的なAI / ChatGPT / ClaudeCode / Copilot） */
+/** 現在のAIプロバイダの表示用ラベル（一般的なAI / ChatGPT / ClaudeCode / Gemini） */
 function getActiveProviderLabel(settings: AppSettings): string {
   const opt = AI_PROVIDER_OPTIONS.find((o) => o.value === settings.aiProvider);
   return opt?.label ?? settings.aiProvider;

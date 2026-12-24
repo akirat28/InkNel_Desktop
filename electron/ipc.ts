@@ -153,7 +153,6 @@ type AiProvider =
   | 'general'
   | 'chatgpt'
   | 'claudeCode'
-  | 'copilot'
   | 'gemini';
 type AiAction =
   | 'convertHtmlToMarkdown'
@@ -319,8 +318,7 @@ function openAiTemperature(
   model: string,
   temperature: number,
 ): number | undefined {
-  return provider === 'copilot' ||
-    (provider === 'chatgpt' && /^gpt-[56](?:[.-]|$)/.test(model))
+  return provider === 'chatgpt' && /^gpt-[56](?:[.-]|$)/.test(model)
     ? undefined
     : temperature;
 }
@@ -569,7 +567,6 @@ function validateAiConnection(input: {
     input.provider !== 'general' &&
     input.provider !== 'chatgpt' &&
     input.provider !== 'claudeCode' &&
-    input.provider !== 'copilot' &&
     input.provider !== 'gemini'
   ) {
     throw new Error('AIプロバイダの設定が不正です');
@@ -577,38 +574,6 @@ function validateAiConnection(input: {
   if (!input.token.trim()) {
     throw new Error('設定でAI接続用Tokenを入力してください');
   }
-  if (input.provider === 'copilot' && (!input.endpoint.trim() || !input.model.trim())) {
-    throw new Error('Copilot の接続先 URL とモデル ID を設定してください');
-  }
-}
-
-async function listCopilotModels(
-  endpoint: string,
-  token: string,
-): Promise<string[]> {
-  const url = new URL(endpoint.trim());
-  if (
-    !['https:', 'http:'].includes(url.protocol) ||
-    url.username || url.password ||
-    !/\/chat\/completions\/?$/.test(url.pathname) ||
-    !token.trim()
-  ) {
-    throw new Error('Copilot に OpenAI 互換の接続先 URL とトークンを設定してください');
-  }
-  url.pathname = url.pathname.replace(/\/chat\/completions\/?$/, '/models');
-  url.hash = '';
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${token.trim()}` },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const data: unknown = (await response.json())?.data;
-  if (!Array.isArray(data)) throw new Error('モデル一覧の応答形式が不正です');
-  const ids = data.flatMap((item) =>
-    typeof item?.id === 'string' && item.id.trim() ? [item.id.trim()] : [],
-  );
-  return [...new Set(ids)].sort();
 }
 
 function buildChatSystemPrompt(input: AiChatInput): string {
@@ -2953,10 +2918,6 @@ export function registerIpc(): void {
       const tags = meta?.tags ?? [];
       return { body, tags };
     },
-  );
-
-  ipcMain.handle('ai:list-copilot-models', (_e, endpoint: string, token: string) =>
-    listCopilotModels(endpoint, token),
   );
 
   ipcMain.handle('ai:transform', async (_e, input: AiTransformInput) => {

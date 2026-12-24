@@ -301,7 +301,7 @@ export type AiAction =
   | 'makeQuiz';
 
 export interface AiTransformInput {
-  provider: 'general' | 'chatgpt' | 'claudeCode' | 'copilot' | 'gemini';
+  provider: 'general' | 'chatgpt' | 'claudeCode' | 'gemini';
   token: string;
   endpoint: string;
   model: string;
@@ -315,7 +315,7 @@ export interface AiChatMessage {
 }
 
 export interface AiChatInput {
-  provider: 'general' | 'chatgpt' | 'claudeCode' | 'copilot' | 'gemini';
+  provider: 'general' | 'chatgpt' | 'claudeCode' | 'gemini';
   token: string;
   endpoint: string;
   model: string;
@@ -348,7 +348,6 @@ export interface AiChatInput {
 }
 
 export interface AiApi {
-  listCopilotModels(endpoint: string, token: string): Promise<string[]>;
   transform(input: AiTransformInput): Promise<string>;
   /**
    * AI とチャット。`requestId` を渡すと `abort()` で中断できる。

@@ -8,6 +8,8 @@
  *   3. `src/i18n/index.ts` の `LOCALES` マップに追加
  */
 
+import type { AiModelTrait } from '../utils/aiModels';
+
 export type LanguageCode = 'ja' | 'en';
 export type LanguageSetting = 'auto' | LanguageCode;
 
@@ -318,11 +320,15 @@ export interface Locale {
       modelChatgptDesc: string;
       modelClaudeDesc: string;
       modelGeminiDesc: string;
-      modelCopilotDesc: string;
-      modelRefresh: string;
-      modelLoading: string;
-      modelPick: string;
-      modelUnavailable: string;
+      modelTableLabel: string;
+      modelTableModel: string;
+      modelTableTrait: string;
+      modelTableContext: string;
+      modelTableMaxOutput: string;
+      modelTableInput: string;
+      modelTableOutput: string;
+      modelTableNote: string;
+      modelTraits: Record<AiModelTrait, string>;
       modelDefaultDesc: string;
       modelPlaceholder: string;
       tokenSet: string; // chip on provider tab

@@ -3,6 +3,7 @@ import { cleanupAllUserDataDirs, newUserDataDir } from './helpers';
 import { ipcMain } from 'electron';
 import { closeDb } from '../electron/db/index';
 import { registerIpc } from '../electron/ipc';
+import { AI_MODEL_OPTIONS, AI_MODEL_SPECS, getAiModelPrice, resolveAiModel } from '../src/utils/aiModels';
 
 const handlers = new Map<Parameters<typeof ipcMain.handle>[0], Parameters<typeof ipcMain.handle>[1]>();
 
@@ -61,7 +62,7 @@ test('ChatGPT のチャットは選択したモデルでストリーミングす
   expect(payload).not.toHaveProperty('temperature');
 });
 
-test('Claude は廃止済みの旧既定モデルから Sonnet 5.5 に切り替える', async () => {
+test('Claude は廃止済みの旧既定モデルから Sonnet 5.6 に切り替える', async () => {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
     Response.json({ content: [{ type: 'text', text: '要約' }] }),
   );
@@ -75,7 +76,7 @@ test('Claude は廃止済みの旧既定モデルから Sonnet 5.5 に切り替�
   const [url, request] = fetchMock.mock.calls[0];
   expect(url).toBe('https://api.anthropic.com/v1/messages');
   const payload = JSON.parse(request?.body as string);
-  expect(payload.model).toBe('claude-sonnet-5-5');
+  expect(payload.model).toBe('claude-sonnet-5-6');
   expect(payload).not.toHaveProperty('temperature');
 });
 
@@ -97,19 +98,17 @@ test('Gemini は廃止済みの Flash を置き換え、思考パートを回答
   expect(JSON.parse(request?.body as string)).not.toHaveProperty('generationConfig');
 });
 
-test('Copilot は設定済み接続先と同じオリジンのモデル一覧を使用する', async () => {
-  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-    Response.json({ data: [{ id: 'model-b' }, { id: 'model-a' }, { id: 'model-b' }] }),
-  );
-  vi.stubGlobal('fetch', fetchMock);
+test('すべての選択肢には性能と料金が過不足なく登録されている', () => {
+  const options = Object.values(AI_MODEL_OPTIONS).flat();
+  expect(Object.keys(AI_MODEL_SPECS).sort()).toEqual([...options].sort());
+});
 
-  await expect(handlers.get('ai:list-copilot-models')!(
-    event, 'https://gateway.example/v1/chat/completions', 'test-token',
-  )).resolves.toEqual(['model-a', 'model-b']);
+test('Gemini Flash の割引料金は期限後に通常料金へ戻る', () => {
+  const spec = AI_MODEL_SPECS['gemini-3.8-flash'];
+  expect(getAiModelPrice(spec, new Date(2026, 11, 31, 12))).toMatchObject({ inputUsd: 0.75, outputUsd: 3.75 });
+  expect(getAiModelPrice(spec, new Date(2027, 0, 1))).toMatchObject({ inputUsd: 1.5, outputUsd: 7.5 });
+});
 
-  const [url, request] = fetchMock.mock.calls[0];
-  expect(String(url)).toBe('https://gateway.example/v1/models');
-  expect(request).toMatchObject({
-    redirect: 'error', headers: { Authorization: 'Bearer test-token' },
-  });
+test('廃止された Gemini 4 Argon は Carbon に置き換える', () => {
+  expect(resolveAiModel('gemini', 'gemini-4-argon')).toBe('gemini-4-carbon');
 });

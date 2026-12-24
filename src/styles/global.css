@@ -6697,6 +6697,51 @@ body.is-selection-contained .is-selection-root {
   line-height: 1.5;
 }
 
+/* モデルの性能・料金の比較表 */
+.ai-model-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.ai-model-table__scroll {
+  overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.ai-model-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ai-model-table th,
+.ai-model-table td {
+  padding: 6px 7px;
+  text-align: left;
+  font-weight: normal;
+  color: var(--fg);
+  border-bottom: 1px solid var(--border);
+}
+.ai-model-table thead th {
+  color: var(--fg-muted);
+  font-weight: 600;
+}
+.ai-model-table tbody tr:last-child > * {
+  border-bottom: none;
+}
+.ai-model-table .is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ai-model-table tr.is-selected > * {
+  background: var(--accent-soft);
+}
+.ai-model-table tr.is-selected > th {
+  font-weight: 600;
+}
+
 /* 履歴ターン数: 2 つの select を横並び (チャット / 編集) */
 .ai-panel__history-grid {
   display: flex;

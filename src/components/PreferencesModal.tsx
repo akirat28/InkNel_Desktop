@@ -21,7 +21,7 @@ import {
   type Theme,
 } from '../settings';
 import { SUPPORTED_HIGHLIGHT_LANGS } from '../utils/highlight';
-import { AI_MODEL_OPTIONS, resolveAiModel } from '../utils/aiModels';
+import { AI_MODEL_OPTIONS, AI_MODEL_SPECS, getAiModelPrice, resolveAiModel } from '../utils/aiModels';
 import { LANGUAGE_OPTIONS, useT } from '../i18n';
 import { listPlugins } from '../plugins/registry';
 import {
@@ -190,62 +190,59 @@ export default function PreferencesModal({
 
 // ----- AI パネル -----
 
-function CopilotModelPicker({
-  settings: { endpoint, token, model },
-  onSelect,
-}: {
-  settings: AiProviderSettings;
-  onSelect: (model: string) => void;
-}) {
+/** 千トークン単位の値を 128K / 1M / 1.05M の形で表示する。 */
+function formatTokensK(value: number): string {
+  return value >= 1000 ? `${value / 1000}M` : `${value}K`;
+}
+
+function formatUsd(value: number): string {
+  return `$${value.toFixed(2)}`;
+}
+
+/** モデルごとの性能と料金の比較表。仕様データがないプロバイダでは表示しない。 */
+function AiModelSpecTable({ models, selected }: { models: readonly string[]; selected: string }) {
   const t = useT().settings.ai;
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{
-    endpoint: string;
-    token: string;
-    models: string[] | null;
-  }>();
-  const models = result?.endpoint === endpoint && result.token === token
-    ? result.models
-    : undefined;
-
-  const refresh = async () => {
-    setLoading(true);
-    setResult(undefined);
-    try {
-      const ids = await window.api.ai.listCopilotModels(endpoint, token);
-      setResult({ endpoint, token, models: ids });
-    } catch {
-      setResult({ endpoint, token, models: null });
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const rows = models.filter((id) => AI_MODEL_SPECS[id]);
+  if (rows.length === 0) return null;
   return (
-    <>
-      <button
-        type="button"
-        className="prefs__btn-secondary"
-        disabled={loading || !endpoint.trim() || !token.trim()}
-        onClick={() => void refresh()}
-      >
-        {loading ? t.modelLoading : t.modelRefresh}
-      </button>
-      {models && models.length > 0 && (
-        <select
-          className="ai-panel__row-select"
-          aria-label={t.modelPick}
-          value={models.includes(model) ? model : ''}
-          onChange={(e) => onSelect(e.target.value)}
-        >
-          <option value="" disabled>{t.modelPick}</option>
-          {models.map((id) => <option key={id} value={id}>{id}</option>)}
-        </select>
-      )}
-      {(models === null || models?.length === 0) && (
-        <p className="ai-panel__row-desc" role="status">{t.modelUnavailable}</p>
-      )}
-    </>
+    <div className="ai-model-table">
+      <div className="ai-model-table__scroll">
+        <table aria-label={t.modelTableLabel}>
+          <thead>
+            <tr>
+              <th scope="col">{t.modelTableModel}</th>
+              <th scope="col">{t.modelTableTrait}</th>
+              <th scope="col" className="is-num">{t.modelTableContext}</th>
+              <th scope="col" className="is-num">{t.modelTableMaxOutput}</th>
+              <th scope="col" className="is-num">{t.modelTableInput}</th>
+              <th scope="col" className="is-num">{t.modelTableOutput}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((id) => {
+              const spec = AI_MODEL_SPECS[id];
+              const price = getAiModelPrice(spec);
+              const isSelected = id === selected;
+              return (
+                <tr
+                  key={id}
+                  className={isSelected ? 'is-selected' : undefined}
+                  aria-current={isSelected ? 'true' : undefined}
+                >
+                  <th scope="row">{id}</th>
+                  <td>{t.modelTraits[spec.trait]}</td>
+                  <td className="is-num">{formatTokensK(spec.contextK)}</td>
+                  <td className="is-num">{formatTokensK(spec.maxOutputK)}</td>
+                  <td className="is-num">{formatUsd(price.inputUsd)}</td>
+                  <td className="is-num">{formatUsd(price.outputUsd)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="ai-panel__row-desc">{t.modelTableNote}</p>
+    </div>
   );
 }
 
@@ -256,7 +253,6 @@ function AiPanel({ settings, onChange }: PanelProps) {
   const isChatGpt = settings.aiProvider === 'chatgpt';
   const isGemini = settings.aiProvider === 'gemini';
   const isClaudeCode = settings.aiProvider === 'claudeCode';
-  const isCopilot = settings.aiProvider === 'copilot';
   const [showToken, setShowToken] = useState(false);
   const current: AiProviderSettings =
     settings.aiProviderSettings[settings.aiProvider];
@@ -674,9 +670,6 @@ function AiPanel({ settings, onChange }: PanelProps) {
               onChange={(e) => updateField('model', e.target.value)}
             />
           )}
-          {isCopilot && (
-            <CopilotModelPicker settings={current} onSelect={(id) => updateField('model', id)} />
-          )}
           <p className="ai-panel__row-desc">
             {isChatGpt
               ? t.settings.ai.modelChatgptDesc
@@ -684,10 +677,9 @@ function AiPanel({ settings, onChange }: PanelProps) {
                 ? t.settings.ai.modelGeminiDesc
                 : isClaudeCode
                   ? t.settings.ai.modelClaudeDesc
-                  : isCopilot
-                    ? t.settings.ai.modelCopilotDesc
-                    : t.settings.ai.modelDefaultDesc}
+                  : t.settings.ai.modelDefaultDesc}
           </p>
+          {modelOptions && <AiModelSpecTable models={modelOptions} selected={model} />}
         </div>
       </div>
 
