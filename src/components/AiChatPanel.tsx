@@ -1,11 +1,9 @@
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from 'react';
-import MarkdownIt from 'markdown-it';
 import {
   AI_PROVIDER_OPTIONS,
   getActiveAiSettings,
@@ -14,6 +12,7 @@ import {
 import { useT } from '../i18n';
 import type { NoteMeta } from '../global';
 import { resolveAiModel } from '../utils/aiModels';
+import { AiMessageBody } from './AiMessageBody';
 import { extractPdfText } from '../utils/pdfText';
 
 interface Props {
@@ -487,20 +486,6 @@ export default function AiChatPanel({
     inputHeight,
     onStateChange,
   ]);
-
-  // AI 応答の Markdown を HTML に変換するための markdown-it インスタンス。
-  // - html: false で生 HTML を弾き、AI 出力に紛れ込んだスクリプト等の XSS を防止
-  // - linkify: URL を自動リンク化
-  // - breaks: 改行を <br> に（チャット風の見た目）
-  const md = useMemo(
-    () =>
-      new MarkdownIt({
-        html: false,
-        linkify: true,
-        breaks: true,
-      }),
-    [],
-  );
 
   /**
    * 「戻す」ボタンの押下: AI が直前に行ったノート編集を元に戻す。
@@ -1176,12 +1161,7 @@ export default function AiChatPanel({
             message.role === 'assistant' ? (
               // AI 応答は Markdown としてレンダリング
               <div key={message.id} className="ai-chat__message-block">
-                <div
-                  className="ai-chat__message ai-chat__message--assistant ai-chat__message--md"
-                  dangerouslySetInnerHTML={{
-                    __html: md.render(message.text),
-                  }}
-                />
+                <AiMessageBody text={message.text} />
                 {message.undo && (
                   <div className="ai-chat__undo-row">
                     <button
