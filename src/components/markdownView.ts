@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
+import { StateEffect, StateField, type ChangeDesc, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
@@ -32,8 +32,16 @@ const renderedBlocks = new WeakMap<HTMLElement, {
 // A plugin's write may recreate its widget after a later parsing update.
 const writtenPreview = new WeakMap<EditorView, { start: number; markdown: string; stateScope: object }>();
 
+let nextBlockId = 0;
+
 class RenderedBlock extends WidgetType {
+  /**
+   * `id` follows a block through edits elsewhere in the document. Comparing it instead of
+   * `start` keeps every block below the caret from being rebuilt on each keystroke.
+   * An untouched widget may outlive its `start`, so only read `start` when creating the DOM.
+   */
   constructor(
+    private id: number,
     private markdown: string,
     private options: MarkdownViewOptions,
     private start: number,
@@ -46,7 +54,7 @@ class RenderedBlock extends WidgetType {
 
   eq(other: RenderedBlock) {
     return this.markdown === other.markdown && this.options === other.options &&
-      this.start === other.start && this.table === other.table && this.codeBlock === other.codeBlock &&
+      this.id === other.id && this.table === other.table && this.codeBlock === other.codeBlock &&
       this.fenced === other.fenced;
   }
 
@@ -86,7 +94,7 @@ class RenderedBlock extends WidgetType {
 
   updateDOM(element: HTMLElement, view: EditorView, previous: RenderedBlock) {
     // Reuse the same React table and input while a cell is being typed into.
-    if (!this.table || !previous.table || this.start !== previous.start) return false;
+    if (!this.table || !previous.table || this.id !== previous.id) return false;
     const block = renderedBlocks.get(element);
     if (!block) return false;
     this.render(block, element, view);
@@ -397,6 +405,7 @@ function decorate(
   options: MarkdownViewOptions,
   sourceLine: number | null = null,
   restoredLine: number | null = null,
+  previousBlockIds: ReadonlyMap<number, number> = new Map(),
 ) {
   const source = sourceLine === null ? null : state.doc.line(sourceLine);
   const marks: Range<Decoration>[] = [];
@@ -405,6 +414,8 @@ function decorate(
   const styledLines = new Set<string>();
   const blockCode: { from: number; to: number }[] = [];
   const inlineCode: { from: number; to: number }[] = [];
+  const blockIds = new Map<number, number>();
+  const usedIds = new Set<number>();
   const tree = syntaxTree(state);
 
   let references: Map<string, string> | undefined;
@@ -476,9 +487,14 @@ function decorate(
         );
         if (name === 'Table' || !isEditing) {
           const value = state.sliceDoc(first.from, last.to);
+          const previousId = previousBlockIds.get(first.from);
+          const id = previousId === undefined || usedIds.has(previousId) ? nextBlockId++ : previousId;
+          usedIds.add(id);
+          blockIds.set(first.from, id);
           const range = Decoration.replace({
             block: true,
             widget: new RenderedBlock(
+              id,
               value, options, first.from, name === 'Table', name === 'FencedCode' || name === 'CodeBlock',
               name === 'FencedCode',
             ),
@@ -550,9 +566,24 @@ function decorate(
 
   return {
     sourceLine,
+    blockIds,
     decorations: Decoration.set([...marks, ...hidden], true),
     atomic: Decoration.set([...hidden, ...tableRanges], true),
   };
+}
+
+/** Carry block ids over to the positions the blocks start at after a change. */
+function mapBlockIds(ids: ReadonlyMap<number, number>, changes: ChangeDesc): ReadonlyMap<number, number> {
+  if (changes.empty) return ids;
+  const mapped = new Map<number, number>();
+  // Text typed exactly at a block's start either precedes the block or extends it (the first
+  // cell of a table without a leading pipe). Prefer the former, and keep the latter findable.
+  for (const [start, id] of ids) mapped.set(changes.mapPos(start, 1), id);
+  for (const [start, id] of ids) {
+    const extended = changes.mapPos(start, -1);
+    if (!mapped.has(extended)) mapped.set(extended, id);
+  }
+  return mapped;
 }
 
 export function markdownView(options: MarkdownViewOptions): Extension {
@@ -566,7 +597,9 @@ export function markdownView(options: MarkdownViewOptions): Extension {
       const restoredLine = hover && hover.value === null ? value.sourceLine : null;
       return sourceLine !== value.sourceLine || transaction.docChanged || transaction.selection ||
         syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
-        ? decorate(transaction.state, options, sourceLine, restoredLine)
+        ? decorate(
+            transaction.state, options, sourceLine, restoredLine, mapBlockIds(value.blockIds, transaction.changes),
+          )
         : value;
     },
     provide: (field) => [
