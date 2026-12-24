@@ -1,7 +1,7 @@
 import { EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { describe, expect, it } from 'vitest';
-import { toggleCodeBlock } from '../src/utils/codeBlockToggle';
+import { completeCodeFence, toggleCodeBlock } from '../src/utils/codeBlockToggle';
 
 function apply(marked: string) {
   const anchor = marked.indexOf('«');
@@ -41,5 +41,31 @@ describe('Code Block toolbar command', () => {
   it('retains list markers and removes indentation from fully selected indented code', () => {
     expect(apply('- ```js\n  «hi\n  hello»\n  ```')).toBe('- hi\n  hello');
     expect(apply('    «one\n    two»')).toBe('one\ntwo');
+  });
+});
+
+describe('Enter after an opening code fence', () => {
+  it.each([
+    ['```', '\n\n```', 4],
+    ['  ````ts', '\n  \n  ````', 11],
+    ['> - ~~~js', '\n>   \n>   ~~~', 14],
+  ])('inserts a matching closer for %s and places the cursor inside', (doc, suffix, cursor) => {
+    const state = EditorState.create({ doc, selection: { anchor: doc.length }, extensions: markdown() });
+    const change = completeCodeFence(state);
+    expect(change).not.toBeNull();
+    const next = state.update(change!).state;
+    expect(next.doc.toString()).toBe(doc + suffix);
+    expect(next.selection.main.head).toBe(cursor);
+  });
+
+  it.each([
+    ['```\ncode\n```', 3],
+    ['~~~\n```', 7],
+    ['```\n```', 7],
+    ['text ```', 8],
+    ['```js', 3],
+  ])('leaves an ordinary Enter available in %s', (doc, anchor) => {
+    const state = EditorState.create({ doc, selection: { anchor }, extensions: markdown() });
+    expect(completeCodeFence(state)).toBeNull();
   });
 });

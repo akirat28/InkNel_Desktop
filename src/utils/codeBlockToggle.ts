@@ -1,6 +1,37 @@
 import { ensureSyntaxTree } from '@codemirror/language';
 import type { ChangeSpec, EditorState, TransactionSpec } from '@codemirror/state';
 
+export function completeCodeFence(state: EditorState): TransactionSpec | null {
+  const { main, ranges } = state.selection;
+  if (state.readOnly || ranges.length !== 1 || !main.empty) return null;
+  const line = state.doc.lineAt(main.head);
+  if (main.head !== line.to || !/(?:`{3,}[^`]*|~{3,}.*)$/.test(line.text)) return null;
+
+  const tree = ensureSyntaxTree(state, state.doc.length, 50);
+  let block = tree?.resolve(line.to, -1) ?? null;
+  while (block && block.name !== 'FencedCode') block = block.parent;
+  if (!block || block.from < line.from) return null;
+  const [opening, closing] = block.getChildren('CodeMark');
+  if (!opening || closing) return null;
+
+  let prefix = state.sliceDoc(line.from, opening.from);
+  // A fence that starts a list item continues at that item's indentation.
+  for (let parent = block.parent; parent; parent = parent.parent) {
+    const marker = parent.name === 'ListItem' && parent.getChild('ListMark');
+    if (marker && marker.from >= line.from && marker.to <= opening.from) {
+      prefix = prefix.slice(0, marker.from - line.from) + ' '.repeat(marker.to - marker.from) +
+        prefix.slice(marker.to - line.from);
+    }
+  }
+  const fence = state.sliceDoc(opening.from, opening.to);
+  return {
+    changes: { from: line.to, insert: state.lineBreak + prefix + state.lineBreak + prefix + fence },
+    selection: { anchor: line.to + 1 + prefix.length },
+    scrollIntoView: true,
+    userEvent: 'input',
+  };
+}
+
 export function toggleCodeBlock(
   state: EditorState,
   renderedBlock?: { from: number; to: number },

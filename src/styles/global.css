@@ -2215,8 +2215,11 @@ body.is-selection-contained .is-selection-root {
 .table-picker {
   position: fixed;
   z-index: 200;
-  /* x はボタン中心が指定されるので、中央寄せのため自身を半幅左へずらす */
-  transform: translateX(-50%);
+  /* 初期幅 164px の中央をボタンに合わせ、拡張時は左端を固定する。 */
+  --table-picker-left: clamp(8px, calc(var(--table-picker-anchor) - 82px), calc(100vw - 172px));
+  --table-picker-arrow: clamp(8px, calc(var(--table-picker-anchor) - var(--table-picker-left)), calc(100% - 8px));
+  left: var(--table-picker-left);
+  max-width: calc(100vw - var(--table-picker-left) - 8px);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -2228,14 +2231,12 @@ body.is-selection-contained .is-selection-root {
   user-select: none;
 }
 
-/* 上向き三角ポインタ（吹き出し）。外側ボーダー + 内側塗りの二重三角。
-   ピッカー自身を transform: translateX(-50%) しているので、左基準 50% は
-   ボタンの中央に一致する。 */
+/* 上向き三角ポインタ（吹き出し）。外側ボーダー + 内側塗りの二重三角。 */
 .table-picker::before {
   content: '';
   position: absolute;
   top: -7px;
-  left: 50%;
+  left: var(--table-picker-arrow);
   margin-left: -7px;
   width: 0;
   height: 0;
@@ -2248,7 +2249,7 @@ body.is-selection-contained .is-selection-root {
   content: '';
   position: absolute;
   top: -6px;
-  left: 50%;
+  left: var(--table-picker-arrow);
   margin-left: -6px;
   width: 0;
   height: 0;
@@ -2261,11 +2262,20 @@ body.is-selection-contained .is-selection-root {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.table-picker__grid:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .table-picker__row {
   display: flex;
+  flex-shrink: 0;
   gap: 2px;
+  width: max-content;
 }
 
 .table-picker__cell {

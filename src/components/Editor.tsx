@@ -42,12 +42,13 @@ import {
 } from '@codemirror/commands';
 import { forceParsing, syntaxTree } from '@codemirror/language';
 import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
-import { GFM } from '@lezer/markdown';
-import { markdownView, renderedCodeSelection, type MarkdownViewOptions } from './markdownView';
+import { GFM, Table } from '@lezer/markdown';
+import { markdownView, renderedCodeSelection, renderedTableCell, type MarkdownViewOptions } from './markdownView';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { toggleCodeBlock } from '../utils/codeBlockToggle';
+import { completeCodeFence, toggleCodeBlock } from '../utils/codeBlockToggle';
 import { changeHeadingMarkers } from '../utils/headingMarkers';
 import { markdownChange } from '../utils/markdownChange';
+import { insertTableCheckbox } from '../utils/markdownTable';
 import type { Theme } from '../settings';
 import { generatePdfThumbnail } from '../utils/pdfThumbnail';
 import Minimap from './Minimap';
@@ -856,6 +857,12 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
         ),
         history(),
         keymap.of([
+          { key: 'Enter', run(view) {
+            const transaction = completeCodeFence(view.state);
+            if (!transaction) return false;
+            view.dispatch(transaction);
+            return true;
+          } },
           // コードブロック内でのみ Tab/Shift-Tab を有効化。外側では preventDefault
           // しないので従来通りフォーカス移動になる。
           { key: 'Tab', run: tabInCodeBlockCommand },
@@ -865,7 +872,7 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
           ...defaultKeymap,
           ...historyKeymap,
         ]),
-        markdown(visualMarkdown ? { extensions: GFM } : undefined),
+        markdown({ extensions: visualMarkdown ? GFM : Table }),
         markdownViewCompartment.current.of(visualMarkdown ? markdownView(visualMarkdown) : []),
         themeCompartmentRef.current.of(themeExtension(theme)),
         EditorView.lineWrapping,
@@ -1064,6 +1071,19 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
       prefixLine(prefix: string) {
         const view = viewRef.current;
         if (!view) return;
+        if (prefix === '- [ ] ') {
+          const target = renderedTableCell(view);
+          // Commit the input's draft before replacing the cell, so blur cannot overwrite the checkbox.
+          target?.input?.blur();
+          const transaction = insertTableCheckbox(view.state, target);
+          if (transaction) {
+            if (transaction.changes) view.dispatch(transaction);
+            if (target?.cell.isConnected) target.cell.focus({ preventScroll: true });
+            else view.focus();
+            return;
+          }
+          if (target) return;
+        }
         const { from, to } = view.state.selection.main;
         const startLine = view.state.doc.lineAt(from);
         const endLine = view.state.doc.lineAt(to);

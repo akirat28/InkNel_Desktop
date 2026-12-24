@@ -13,6 +13,7 @@
  *   ```
  *
  * - 場所は省略可 (末尾の `|` は残してよいし無くてもよい)
+ * - 完了した予定は 7 番目の欄に `done` を保存する
  * - パースに失敗した行は無視
  * - 先頭の `<!-- height=600 orient=h hheight=302 -->` 行は表示設定
  *   (縦表示の高さ / 向き / 横表示の高さ)
@@ -24,8 +25,11 @@
  *     0 始まりの段番号として保存する (例: `09:00-10:00 | 会議 | | | | 2`)
  */
 
-const HOUR_PX = 60; // 1 時間 = 60px (= 1 分 1px)
-const TOTAL_H = 24 * HOUR_PX;
+const HOUR_PX = 60; // 縦表示の既定で 1 時間 = 60px
+const ZOOM_LEVELS = [0, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+const DEFAULT_ZOOM = ZOOM_LEVELS.indexOf(1);
+const DRAG_THRESHOLD = 4;
+const WHEEL_ZOOM_STEP = 40;
 const VIEWPORT_H = 8 * HOUR_PX; // 8 時間表示
 const HOUR_COL_W = 56; // 左の時間ラベル列の幅
 const DEFAULT_SCROLL_HOUR = 9; // 起動時の表示位置 / 「9:00へ」ボタンの移動先 (9:00)
@@ -97,6 +101,7 @@ function parseLine(line) {
     color,
     comment,
     row: row != null && row < H_MAX_ROWS ? row : null,
+    completed: parts[5] === 'done',
   };
 }
 
@@ -164,7 +169,12 @@ function serialize(events, meta) {
     const loc = e.location || '';
     const color = e.color || '';
     const comment = e.comment ? encodeURIComponent(e.comment) : '';
-    if (Number.isInteger(e.row)) {
+    if (e.completed) {
+      const row = Number.isInteger(e.row) ? e.row : '';
+      lines.push(
+        `${e.start}-${e.end} | ${title} | ${loc} | ${color} | ${comment} | ${row} | done`,
+      );
+    } else if (Number.isInteger(e.row)) {
       // 段の指定は 6 番目の欄なので、途中の欄も空のまま並べる
       lines.push(
         `${e.start}-${e.end} | ${title} | ${loc} | ${color} | ${comment} | ${e.row}`,
@@ -185,14 +195,14 @@ function serialize(events, meta) {
 }
 
 function replaceScheduleBlock(body, blockIndex, newInner) {
-  const fenceRe = /```schedule\s*\n([\s\S]*?)```/g;
+  const fenceRe = /^(?<opening> {0,3}(?<fence>(?<marker>[`~])\k<marker>{2,})[ \t]*schedule(?=[ \t\r\n])[^\r\n]*\r?\n)[\s\S]*?^(?<closing> {0,3}\k<fence>\k<marker>*[ \t]*)(?=\r?$)/gim;
   let m;
   let i = 0;
   while ((m = fenceRe.exec(body)) !== null) {
     if (i === blockIndex) {
       const before = body.slice(0, m.index);
       const after = body.slice(fenceRe.lastIndex);
-      return `${before}\`\`\`schedule\n${newInner.replace(/\n$/, '')}\n\`\`\`${after}`;
+      return before + m.groups.opening + newInner + m.groups.closing + after;
     }
     i += 1;
   }
@@ -213,15 +223,14 @@ function getBlockState(root, index) {
   let st = map.get(index);
   if (!st) {
     st = {
-      scrollTop: DEFAULT_SCROLL_HOUR * HOUR_PX,
-      // 横表示のスクロール位置は「左端の時刻 (時間単位)」で持つ。
-      // 1 マスの幅が表示幅に応じて変わっても同じ時刻を表示し続けるため
+      // スクロール位置は、拡大率が変わっても保持できるよう時刻で持つ。
+      scrollTopHour: DEFAULT_SCROLL_HOUR,
       scrollLeftHour: DEFAULT_SCROLL_HOUR,
+      scrollLaneTop: 0,
       viewportH: VIEWPORT_H,
       viewportHH: H_DEFAULT_H,
       orient: 'v',
-      initialized: false,
-      initializedH: false,
+      zoom: DEFAULT_ZOOM,
     };
     map.set(index, st);
   }
@@ -415,19 +424,22 @@ function ensureStyle() {
 .schedule-toolbar .schedule-label { flex: 1; font-size: 12px; color: var(--fg-muted, #aaa); }
 .schedule-toolbar .schedule-orient-btn { display: inline-flex; align-items: center; gap: 4px; }
 .schedule-toolbar .schedule-orient-btn svg { width: 14px; height: 14px; display: block; }
+.schedule-toolbar .schedule-zoom-btn { min-width: 28px; padding: 0 5px; font-size: 15px; }
+.schedule-toolbar .schedule-zoom-btn:disabled { opacity: 0.45; cursor: default; }
 .schedule-viewport { position: relative; height: ${VIEWPORT_H}px; overflow-y: auto; overflow-x: hidden; background: var(--bg, #1a1a1a); border: 1px solid var(--border, #444); border-radius: 4px; }
 /* Mindmap/Calendar と同じ下端リサイズハンドル: viewport の高さを上下に伸縮 */
 .schedule-resize-handle { height: 8px; margin-top: 4px; background: transparent; cursor: ns-resize; display: flex; align-items: center; justify-content: center; }
 .schedule-resize-handle::before { content: ''; display: block; width: 40px; height: 4px; background: var(--border, #555); border-radius: 2px; transition: background 0.1s; }
 .schedule-resize-handle:hover::before, .schedule-resize-handle.is-active::before { background: var(--accent, #569cd6); }
-.schedule-canvas { position: relative; height: ${TOTAL_H}px; width: 100%; }
-.schedule-hour-row { position: absolute; left: 0; right: 0; height: ${HOUR_PX}px; border-bottom: 1px solid var(--border, #444); display: flex; }
+.schedule-canvas { position: relative; height: calc(var(--hour-h, ${HOUR_PX}px) * 24); width: 100%; }
+.schedule-hour-row { position: absolute; left: 0; right: 0; height: var(--hour-h, ${HOUR_PX}px); border-bottom: 1px solid var(--border, #444); display: flex; }
 .schedule-hour-label { width: ${HOUR_COL_W}px; flex-shrink: 0; padding: 2px 8px 0 8px; font-size: 11px; color: var(--fg-muted, #888); text-align: right; box-sizing: border-box; border-right: 1px solid var(--border, #444); }
-.schedule-hour-grid { flex: 1; position: relative; cursor: pointer; }
+.schedule-hour-grid { flex: 1; position: relative; }
 .schedule-hour-grid:hover { background: var(--accent-soft-2, rgba(86,156,214,0.06)); }
 .schedule-hour-grid::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-bottom: 1px dashed var(--border, #333); opacity: 0.5; }
 .schedule-events { position: absolute; left: ${HOUR_COL_W + 1}px; right: 0; top: 0; bottom: 0; pointer-events: none; }
-.schedule-event { position: absolute; padding: 4px 8px; background: var(--accent, #569cd6); color: #fff; border-radius: 4px; font-size: 12px; line-height: 1.35; cursor: grab; overflow: hidden; pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: filter 0.1s; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.15); user-select: none; }
+.schedule-event { position: absolute; padding: 4px 8px; background: var(--schedule-event-color, var(--accent, #569cd6)); color: #fff; border-radius: 4px; font-size: 12px; line-height: 1.35; cursor: grab; overflow: hidden; pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: filter 0.1s; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.15); user-select: none; }
+.schedule-event.is-completed { background: color-mix(in srgb, var(--schedule-event-color, var(--accent, #569cd6)) 28%, var(--bg, #1e1e1e)); color: var(--fg, #eee); }
 .schedule-event.is-dragging { opacity: 0.75; z-index: 10; box-shadow: 0 4px 14px rgba(0,0,0,0.5); cursor: grabbing; }
 /* 下端のリサイズハンドル。掴んで上下に動かすと終了時刻を変更できる */
 .schedule-event__resize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,0.18)); border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }
@@ -451,13 +463,15 @@ function ensureStyle() {
 .schedule-form-resize:hover, .schedule-form-resize.is-active { opacity: 1; }
 .schedule-form h4 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--fg, #eee); }
 .schedule-form-row { display: grid; grid-template-columns: clamp(52px, 22%, 80px) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; align-items: center; }
-.schedule-form-row label { font-size: 12px; color: var(--fg-muted, #aaa); }
+.schedule-form-row label, .schedule-form-label { font-size: 12px; color: var(--fg-muted, #aaa); }
 .schedule-form-row input, .schedule-form-row textarea { width: 100%; min-width: 0; padding: 6px 8px; background: var(--bg, #1e1e1e); color: var(--fg, #eee); border: 1px solid var(--border, #555); border-radius: 4px; font-family: inherit; font-size: 12px; outline: none; box-sizing: border-box; }
 .schedule-form-row input { height: 28px; padding: 0 8px; }
 .schedule-form-row textarea { min-height: 56px; line-height: 1.4; }
 .schedule-form-row input:focus, .schedule-form-row textarea:focus { border-color: var(--accent, #569cd6); }
 .schedule-form-row--align-start { align-items: start; }
 .schedule-form-row--align-start label { padding-top: 4px; }
+.schedule-form-completed { justify-self: start; min-height: 28px; padding: 0 10px; border: 1px solid var(--border, #555); border-radius: 4px; background: var(--bg, #1e1e1e); color: var(--fg, #eee); font: inherit; font-size: 12px; cursor: pointer; }
+.schedule-form-completed[aria-pressed="true"] { border-color: var(--accent, #569cd6); background: var(--accent-soft, rgba(86,156,214,0.18)); }
 .schedule-time-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* カラーパレット (8 色プリセット) */
 .schedule-color-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -473,6 +487,7 @@ function ensureStyle() {
 .schedule-timepicker__sep { color: var(--fg-muted, #888); font-weight: 600; }
 .schedule-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .schedule-form-actions button { height: 30px; padding: 0 14px; border-radius: 4px; font-size: 12px; cursor: pointer; font-family: inherit; }
+.schedule-form-actions .schedule-btn-danger { margin-inline-end: auto; }
 .schedule-btn-primary { background: var(--accent, #569cd6); color: #fff; border: 1px solid var(--accent, #569cd6); }
 .schedule-btn-primary:hover { filter: brightness(1.1); }
 .schedule-btn-secondary { background: transparent; color: var(--fg, #eee); border: 1px solid var(--border, #555); }
@@ -486,7 +501,9 @@ function ensureStyle() {
 .schedule-block.is-horizontal .schedule-canvas { width: calc(var(--hour-w, ${HOUR_PX}px) * 24); }
 .schedule-hour-col { position: absolute; top: 0; bottom: 0; width: var(--hour-w, ${HOUR_PX}px); border-right: 1px solid var(--border, #444); box-sizing: border-box; display: flex; flex-direction: column; }
 .schedule-hour-col__label { height: ${H_HEADER_H}px; flex-shrink: 0; padding: 3px 0 0 4px; font-size: 11px; color: var(--fg-muted, #888); box-sizing: border-box; border-bottom: 1px solid var(--border, #444); user-select: none; position: sticky; top: 0; z-index: 3; background: var(--bg, #1a1a1a); }
-.schedule-hour-col__grid { flex: 1; position: relative; cursor: pointer; }
+.schedule-hour-col__grid { flex: 1; position: relative; }
+.schedule-hour-grid, .schedule-hour-col__grid { cursor: pointer; touch-action: none; user-select: none; }
+.schedule-viewport.is-panning :is(.schedule-hour-grid, .schedule-hour-col__grid, .schedule-event) { cursor: grabbing; }
 .schedule-hour-col__grid:hover { background: var(--accent-soft-2, rgba(86,156,214,0.06)); }
 .schedule-hour-col__grid::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--border, #333); opacity: 0.5; }
 .schedule-block.is-horizontal .schedule-events { left: 0; top: ${H_HEADER_H}px; }
@@ -511,6 +528,55 @@ function ensureStyle() {
  * 4. レンダリング
  * ============================================================ */
 
+function installGridPanning(viewport) {
+  let pan = null;
+  let suppressClick = false;
+
+  viewport.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick = false;
+    const grid = event.target.closest?.('.schedule-hour-grid, .schedule-hour-col__grid');
+    if (!grid) return;
+    grid.setPointerCapture(event.pointerId);
+    viewport.classList.add('is-panning');
+    pan = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      left: viewport.scrollLeft,
+      top: viewport.scrollTop,
+    };
+  });
+
+  viewport.addEventListener('pointermove', (event) => {
+    if (pan?.id !== event.pointerId) return;
+    const dx = event.clientX - pan.x;
+    const dy = event.clientY - pan.y;
+    if (!suppressClick && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    if (!suppressClick) {
+      suppressClick = true;
+      hideTooltip();
+    }
+    viewport.scrollLeft = pan.left - dx;
+    viewport.scrollTop = pan.top - dy;
+  });
+
+  const endPan = (event) => {
+    if (pan?.id !== event.pointerId) return;
+    pan = null;
+    viewport.classList.remove('is-panning');
+  };
+  viewport.addEventListener('pointerup', endPan);
+  viewport.addEventListener('pointercancel', endPan);
+  viewport.addEventListener('lostpointercapture', endPan);
+  viewport.addEventListener('click', (event) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, { capture: true });
+}
+
 function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
   ensureStyle();
 
@@ -519,7 +585,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
   );
   const parsed = parseSource(source);
   let events = parsed.events;
-  const state = getBlockState(rootEl, blockIndex);
+  const state = getBlockState(ctx?.stateScope ?? rootEl, blockIndex);
   // ソース内のメタデータコメントから viewport 高さを復元 (あれば優先)
   if (parsed.meta?.height != null) {
     state.viewportH = parsed.meta.height;
@@ -569,7 +635,9 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     ? '縦軸を時間にして表示 (縦表示に切替)'
     : '横軸を時間にして表示 (横表示に切替)';
   orientBtn.setAttribute('aria-label', orientBtn.title);
-  toolbar.append(label, todayBtn, addBtn, orientBtn);
+  const zoomOut = createZoomButton('−', '縮小（表示する時間帯を広げる）');
+  const zoomIn = createZoomButton('＋', '拡大（表示する時間帯を狭める）');
+  toolbar.append(label, todayBtn, addBtn, orientBtn, zoomOut, zoomIn);
 
   // ----- ビューポート & キャンバス -----
   const viewport = document.createElement('div');
@@ -577,9 +645,78 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
   const canvas = document.createElement('div');
   canvas.className = 'schedule-canvas';
   viewport.append(canvas);
-  // 横表示の 1 マス (1 時間) の幅 (px)。表示領域の幅 ÷ 12 時間で決まり、
-  // CSS 変数 --hour-w として列幅・予定の位置計算に使う
-  let hourW = HOUR_PX;
+  // 時間軸に沿った 1 時間の長さ。列幅・行高・予定の位置に共通で使う。
+  let hourSize = HOUR_PX;
+  const scrollOffset = horizontal ? 'scrollLeft' : 'scrollTop';
+  const scrollHour = horizontal ? 'scrollLeftHour' : 'scrollTopHour';
+
+  function createZoomButton(text, title) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'schedule-zoom-btn';
+    button.textContent = text;
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    return button;
+  }
+
+  function hourSizeAt(level) {
+    const viewSize = horizontal ? viewport.clientWidth : viewport.clientHeight;
+    const base = horizontal ? Math.max(H_MIN_HOUR_W, viewSize / H_VISIBLE_HOURS) : HOUR_PX;
+    return Math.max(viewSize / 24, base * ZOOM_LEVELS[level]);
+  }
+
+  function nextZoomLevel(direction) {
+    let next = state.zoom + direction;
+    while (next >= 0 && next < ZOOM_LEVELS.length) {
+      if (hourSizeAt(next) !== hourSize) return next;
+      next += direction;
+    }
+    return null;
+  }
+
+  function updateHourSize(anchor = 0, anchorHour = state[scrollHour]) {
+    if (!(horizontal ? viewport.clientWidth : viewport.clientHeight)) return;
+    hourSize = hourSizeAt(state.zoom);
+    viewport.style.setProperty(horizontal ? '--hour-w' : '--hour-h', hourSize + 'px');
+    viewport[scrollOffset] = anchorHour * hourSize - anchor;
+    state[scrollHour] = viewport[scrollOffset] / hourSize;
+    zoomOut.disabled = nextZoomLevel(-1) === null;
+    zoomIn.disabled = nextZoomLevel(1) === null;
+  }
+
+  function changeZoom(direction, anchor = 0) {
+    const next = nextZoomLevel(direction);
+    if (next === null) return;
+    const anchorHour = (viewport[scrollOffset] + anchor) / hourSize;
+    state.zoom = next;
+    hideTooltip();
+    updateHourSize(anchor, anchorHour);
+  }
+
+  zoomOut.addEventListener('click', () => changeZoom(-1));
+  zoomIn.addEventListener('click', () => changeZoom(1));
+
+  let wheelDelta = 0;
+  let lastWheel = 0;
+  viewport.addEventListener('wheel', (event) => {
+    if (!event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? WHEEL_ZOOM_STEP
+      : event.deltaMode === 2 ? viewport.clientHeight : 1);
+    if (event.timeStamp - lastWheel > 160 || Math.sign(wheelDelta) !== Math.sign(delta)) wheelDelta = 0;
+    lastWheel = event.timeStamp;
+    wheelDelta += delta;
+    if (Math.abs(wheelDelta) < WHEEL_ZOOM_STEP) return;
+    const rect = viewport.getBoundingClientRect();
+    const anchor = horizontal
+      ? event.clientX - rect.left - viewport.clientLeft
+      : event.clientY - rect.top - viewport.clientTop;
+    changeZoom(wheelDelta < 0 ? 1 : -1, anchor);
+    wheelDelta = 0;
+  }, { passive: false });
+
+  installGridPanning(viewport);
   // 横スクロールバーの分 (横表示の高さ = その内側の表示領域の高さ)
   let hChrome = 0;
   // 保存された viewport 高さを反映 (縦: VIEWPORT_H / 横: 5 段ぶん が既定)
@@ -664,10 +801,8 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
         // クリック位置から開始分を推定 (左半分=00分、右半分=30分)
         const rect = grid.getBoundingClientRect();
         const inHourX = e.clientX - rect.left;
-        openAddAt(h * 60 + (inHourX > hourW / 2 ? 30 : 0));
+        openAddAt(h * 60 + (inHourX > hourSize / 2 ? 30 : 0));
       });
-    } else {
-      grid.style.cursor = 'default';
     }
     col.append(hourLabel, grid);
     canvas.append(col);
@@ -677,7 +812,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
   for (let h = 0; !horizontal && h < 24; h++) {
     const row = document.createElement('div');
     row.className = 'schedule-hour-row';
-    row.style.top = h * HOUR_PX + 'px';
+    row.style.top = `calc(var(--hour-h, ${HOUR_PX}px) * ${h})`;
     const hourLabel = document.createElement('div');
     hourLabel.className = 'schedule-hour-label';
     hourLabel.textContent = `${String(h).padStart(2, '0')}:00`;
@@ -688,10 +823,8 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
         // クリック位置から開始分を推定 (上半分=00分、下半分=30分)
         const rect = grid.getBoundingClientRect();
         const inHourY = e.clientY - rect.top;
-        openAddAt(h * 60 + (inHourY > HOUR_PX / 2 ? 30 : 0));
+        openAddAt(h * 60 + (inHourY > hourSize / 2 ? 30 : 0));
       });
-    } else {
-      grid.style.cursor = 'default';
     }
     row.append(hourLabel, grid);
     canvas.append(row);
@@ -702,11 +835,11 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
   eventsLayer.className = 'schedule-events';
   canvas.append(eventsLayer);
 
-  /** 横表示の予定の左端 / 幅を時刻から設定する (幅は表示幅に追従する CSS 変数で計算) */
-  function setHorizontalSpan(el, startMin, endMin) {
-    const hw = `var(--hour-w, ${HOUR_PX}px)`;
-    el.style.left = `calc(${hw} * ${startMin / 60})`;
-    el.style.width = `max(20px, calc(${hw} * ${(endMin - startMin) / 60}))`;
+  /** 予定の時刻を、現在の時間軸に沿った位置と長さへ換算する。 */
+  function setEventSpan(el, startMin, endMin) {
+    const scale = `var(${horizontal ? '--hour-w' : '--hour-h'}, ${HOUR_PX}px)`;
+    el.style[horizontal ? 'left' : 'top'] = `calc(${scale} * ${startMin / 60})`;
+    el.style[horizontal ? 'width' : 'height'] = `max(20px, calc(${scale} * ${(endMin - startMin) / 60}))`;
   }
 
   // 横表示で現在使っている段数 (renderEvents で更新)
@@ -739,21 +872,20 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
       const endMin = timeToMin(ev.end);
       const el = document.createElement('div');
       el.className = 'schedule-event';
+      el.classList.toggle('is-completed', ev.completed);
       // 色指定があれば背景に適用 (無ければ CSS デフォルトの accent)
       if (ev.color) {
-        el.style.background = ev.color;
+        el.style.setProperty('--schedule-event-color', ev.color);
       }
       const total = p?.totalLanes || 1;
       const lane = horizontal ? hRows.rows[idx] : p?.lane || 0;
       el.dataset.lane = String(lane);
+      setEventSpan(el, startMin, endMin);
       if (horizontal) {
         // 横表示: 横位置 = 時刻 (1 時間 = --hour-w)、重なる予定は段 (レーン) を分ける
-        setHorizontalSpan(el, startMin, endMin);
         el.style.top = lane * H_LANE_H + 3 + 'px';
         el.style.height = H_LANE_H - 6 + 'px';
       } else {
-        el.style.top = startMin + 'px';
-        el.style.height = Math.max(20, endMin - startMin) + 'px';
         // レーン配置: 単独なら全幅、重なりがあれば等幅で横並び
         // 親 events レイヤー内で計算 (左右に 4px のマージン)
         const widthPercent = 100 / total;
@@ -846,13 +978,13 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     const onMove = (e2) => {
       const dy = (horizontal ? e2.clientX : e2.clientY) - session.startPos;
       const rowDy = horizontal && mode === 'move' ? e2.clientY - session.startY : 0;
-      if (!session.moved && Math.abs(dy) < 4 && Math.abs(rowDy) < 4) return;
+      if (!session.moved && Math.abs(dy) < DRAG_THRESHOLD && Math.abs(rowDy) < DRAG_THRESHOLD) return;
       if (!session.moved) {
         session.moved = true;
         if (mode === 'move') el.classList.add('is-dragging');
       }
-      // 5 分刻みスナップ (縦: 1 分 = 1px / 横: 1 分 = 1 マスの幅 ÷ 60)
-      const pxPerMin = horizontal ? hourW / 60 : 1;
+      // 拡大率に応じて時間軸上の移動量を分に直し、5 分刻みにスナップする。
+      const pxPerMin = hourSize / 60;
       const dmin = Math.round(dy / pxPerMin / 5) * 5;
       let ns, ne;
       if (mode === 'move') {
@@ -880,19 +1012,14 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
       }
       session.newStart = ns;
       session.newEnd = ne;
-      if (horizontal) {
-        setHorizontalSpan(el, ns, ne);
-        if (mode === 'move') {
-          // 上下の移動量を段に換算 (段の高さの半分を超えたら隣の段へ)
-          session.newRow = Math.min(
-            droppableRows() - 1,
-            Math.max(0, session.origRow + Math.round(rowDy / H_LANE_H)),
-          );
-          el.style.top = session.newRow * H_LANE_H + 3 + 'px';
-        }
-      } else {
-        el.style.top = ns + 'px';
-        el.style.height = ne - ns + 'px';
+      setEventSpan(el, ns, ne);
+      if (horizontal && mode === 'move') {
+        // 上下の移動量を段に換算 (段の高さの半分を超えたら隣の段へ)
+        session.newRow = Math.min(
+          droppableRows() - 1,
+          Math.max(0, session.origRow + Math.round(rowDy / H_LANE_H)),
+        );
+        el.style.top = session.newRow * H_LANE_H + 3 + 'px';
       }
       // ライブで時刻表示も更新
       const timeEl = el.querySelector('.schedule-event__time');
@@ -931,6 +1058,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
           location: ev2.location,
           color: ev2.color || '',
           comment: ev2.comment || '',
+          completed: ev2.completed,
         });
       }
     };
@@ -1029,6 +1157,27 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     colorRow.append(colorLabel, colorWrap);
     syncActive();
 
+    const completedRow = document.createElement('div');
+    completedRow.className = 'schedule-form-row';
+    const completedLabel = document.createElement('span');
+    completedLabel.className = 'schedule-form-label';
+    completedLabel.textContent = '状態';
+    const completedBtn = document.createElement('button');
+    completedBtn.type = 'button';
+    completedBtn.className = 'schedule-form-completed';
+    completedBtn.setAttribute('aria-label', '完了');
+    let completed = initial.completed === true;
+    const updateCompleted = () => {
+      completedBtn.setAttribute('aria-pressed', String(completed));
+      completedBtn.textContent = completed ? '完了' : '未完了';
+    };
+    completedBtn.addEventListener('click', () => {
+      completed = !completed;
+      updateCompleted();
+    });
+    updateCompleted();
+    completedRow.append(completedLabel, completedBtn);
+
     // コメント (タイムライン上には表示しない、フォームでのみ編集)
     const commentRow = document.createElement('div');
     commentRow.className =
@@ -1089,7 +1238,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     sizeGrip.className = 'schedule-form-resize';
     sizeGrip.title = 'ドラッグでサイズを変更';
 
-    content.append(heading, timeRow, titleRow, locRow, colorRow, commentRow, actions);
+    content.append(heading, timeRow, titleRow, locRow, colorRow, completedRow, commentRow, actions);
     form.append(content, sizeGrip);
     overlay.append(form);
     // スケジュール枠ではなく画面全体に重ねる (枠が小さい横表示でも窮屈にならない)。
@@ -1140,7 +1289,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
       sizeGrip.addEventListener('pointercancel', onUp);
     });
 
-    setTimeout(() => titleInput.focus(), 0);
+    setTimeout(() => titleInput.focus({ preventScroll: true }), 0);
 
     // ノートを切り替えるなどでスケジュール枠が消えたら、画面に残らないよう閉じる
     const orphanTimer = setInterval(() => {
@@ -1177,6 +1326,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
         location: locInput.value.trim(),
         color: chosenColor,
         comment: commentInput.value,
+        completed,
         // 編集では、ドラッグで指定した段をそのまま引き継ぐ
         row:
           initial.mode === 'edit'
@@ -1201,6 +1351,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     overlay.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       if (e.isComposing || e.keyCode === 229) return;
+      if (e.target === completedBtn) return;
       const isTextarea =
         e.target instanceof HTMLElement && e.target.tagName === 'TEXTAREA';
       if (isTextarea && !(e.ctrlKey || e.metaKey)) return;
@@ -1211,6 +1362,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
 
   // ----- ボディ書き戻し -----
   function commit() {
+    rememberScroll();
     const src = serialize(events, {
       height: state.viewportH,
       hheight: state.viewportHH,
@@ -1237,8 +1389,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     });
   });
   todayBtn.addEventListener('click', () => {
-    if (horizontal) viewport.scrollLeft = DEFAULT_SCROLL_HOUR * hourW;
-    else viewport.scrollTop = DEFAULT_SCROLL_HOUR * HOUR_PX;
+    viewport[scrollOffset] = DEFAULT_SCROLL_HOUR * hourSize;
   });
   orientBtn.addEventListener('click', () => {
     // 向きを切り替えて本文のメタデータに保存 (次回もこの向きで開く)。
@@ -1268,48 +1419,24 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
   }
   renderEvents();
 
-  // ----- スクロール位置の保持 (縦 = scrollTop / 横 = scrollLeft) -----
-  if (horizontal) {
-    if (!state.initializedH) {
-      state.initializedH = true;
-      state.scrollLeftHour = DEFAULT_SCROLL_HOUR;
-    }
-    // 表示幅 ÷ 12 時間 で 1 マスの幅を決め、左端の時刻を保ったままスクロール位置を合わせる
-    const updateHourWidth = () => {
-      const w = viewport.clientWidth;
-      if (w <= 0) return;
-      const next = Math.max(H_MIN_HOUR_W, w / H_VISIBLE_HOURS);
-      if (Math.abs(next - hourW) < 0.5 && viewport.style.getPropertyValue('--hour-w')) return;
-      hourW = next;
-      viewport.style.setProperty('--hour-w', hourW + 'px');
-      viewport.scrollLeft = state.scrollLeftHour * hourW;
-    };
-    updateHourWidth();
-    viewport.addEventListener('scroll', () => {
-      state.scrollLeftHour = viewport.scrollLeft / hourW;
+  updateHourSize();
+  if (horizontal) viewport.scrollTop = state.scrollLaneTop;
+  function rememberScroll() {
+    if (!viewport.isConnected) return;
+    state[scrollHour] = viewport[scrollOffset] / hourSize;
+    if (horizontal) state.scrollLaneTop = viewport.scrollTop;
+  }
+  viewport.addEventListener('scroll', rememberScroll);
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => {
+      if (!viewport.isConnected) {
+        ro.disconnect();
+        return;
+      }
+      updateHourSize();
     });
-    // ペイン幅やウィンドウ幅が変わったら 1 マスの幅を追従させる
-    if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(() => {
-        if (!viewport.isConnected) {
-          ro.disconnect();
-          return;
-        }
-        updateHourWidth();
-      });
-      ro.observe(viewport);
-      blockEl.__scheduleResizeObserver = ro;
-    }
-  } else {
-    viewport.scrollTop = state.scrollTop;
-    viewport.addEventListener('scroll', () => {
-      state.scrollTop = viewport.scrollTop;
-    });
-    if (!state.initialized) {
-      state.initialized = true;
-      viewport.scrollTop = DEFAULT_SCROLL_HOUR * HOUR_PX;
-      state.scrollTop = viewport.scrollTop;
-    }
+    ro.observe(viewport);
+    blockEl.__scheduleResizeObserver = ro;
   }
 }
 
@@ -1461,7 +1588,7 @@ export const toolbarButtons = [
       '</svg>',
     onClick({ insert }) {
       insert(
-        '\n```schedule\n09:00-10:00 | ミーティング | オフィス\n13:00-14:00 | 開発作業 |\n```\n',
+        '\n```schedule\n<!-- orient=h -->\n```\n',
       );
     },
   },

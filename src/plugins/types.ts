@@ -22,6 +22,8 @@ export interface PluginManifest {
 export interface PluginRenderContext {
   /** 現在の UI テーマ。テーマ追従するプラグイン用 */
   theme: 'dark' | 'light';
+  /** ブロック自身の書き戻しでプレビューが再生成されても同じ UI 状態を参照するためのキー。 */
+  stateScope?: object;
   /**
    * 現在のノート本文を返す (Markdown 全文)。
    * プラグインが本文中のブロックを書き換える用途で参照する。

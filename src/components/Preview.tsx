@@ -17,6 +17,7 @@ interface Props {
   footer?: ReactNode;
   editableTableLabel?: string;
   onEditTableCell?: (row: number, column: number, text: string) => void;
+  pluginStateScope?: object;
   /** コードブロックのコピーボタンを常に表示するか（false ならホバー時のみ） */
   codeCopyAlwaysVisible?: boolean;
   /** コードブロックに行番号を表示するか */
@@ -171,6 +172,7 @@ export default function Preview({
   footer,
   editableTableLabel,
   onEditTableCell,
+  pluginStateScope,
   codeCopyAlwaysVisible,
   showLineNumbers,
   enabledHighlightLangs,
@@ -549,6 +551,7 @@ export default function Preview({
     let cancelled = false;
     const ctx = {
       theme: pluginTheme,
+      stateScope: pluginStateScope ?? root,
       getBody: () => valueRef.current,
       setBody: onChange
         ? (next: string) => onChangeRef.current?.(next)
@@ -571,7 +574,7 @@ export default function Preview({
     return () => {
       cancelled = true;
     };
-  }, [html, activePlugins, pluginTheme, onChange]);
+  }, [html, activePlugins, pluginTheme, pluginStateScope, onChange]);
 
   // ----- ライトボックス（クリックで拡大表示） -----
   const [zoomedSrc, setZoomedSrc] = useState<string | null>(null);

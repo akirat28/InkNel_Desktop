@@ -1485,7 +1485,7 @@ export default function App() {
   };
 
   // ----- 新規ノート -----
-  /** 指定フォルダに「無題」ノートを作成し、edit モードで開く共通処理。 */
+  /** 指定フォルダに「無題」ノートを作成し、ビューで開く共通処理。 */
   const createNoteInFolder = async (folder: string) => {
     await flushPendingSaves();
     const created = await window.api.notes.create({
@@ -1500,11 +1500,11 @@ export default function App() {
     setEditingFolder(created.folder);
     setEditingTags(created.tags ?? []);
     setBody('');
-    // 新規ノートをタブに追加し、初期 view は edit モード
+    // 新規ノートをタブに追加し、ビューで開く
     setOpenTabIds((prev) =>
       prev.includes(created.id) ? prev : [...prev, created.id],
     );
-    setTabViews((prev) => ({ ...prev, [created.id]: 'edit' }));
+    setTabViews((prev) => ({ ...prev, [created.id]: 'preview' }));
     // 新規ノートは作成直後から「固定タブ」として扱う。
     // - これで preview-tab スワップ対象外になり、タイトル/フォルダの
     //   1 文字目入力で誤って前のタブへ切り替わる事故を防ぐ
@@ -1521,11 +1521,6 @@ export default function App() {
     if (created.folder) {
       sidebarRef.current?.expandFolder(created.folder);
     }
-    // 上の state 更新で view=edit の Editor がマウント (もしくは body 切替) されるので、
-    // 1 フレーム待ってから focus を当てる (即時呼び出しでは EditorView がまだ無いことがある)。
-    requestAnimationFrame(() => {
-      editorRef.current?.focus();
-    });
   };
 
   // ヘッダ「+ 新規ノート」やショートカット (⌘N) から: 常に **最上位階層** に作成。
@@ -2473,7 +2468,7 @@ export default function App() {
       setOpenTabIds((prev) =>
         prev.includes(created.id) ? prev : [...prev, created.id],
       );
-      setTabViews((prev) => ({ ...prev, [created.id]: 'edit' }));
+      setTabViews((prev) => ({ ...prev, [created.id]: 'preview' }));
       if (created.folder) sidebarRef.current?.expandFolder(created.folder);
       return created;
     },
@@ -3210,12 +3205,14 @@ export default function App() {
     renderBlock: (
       value: string,
       onChange: (next: string) => void,
+      stateScope: object,
       onEditTableCell?: (row: number, column: number, text: string) => void,
     ) => (
       <Preview
         {...previewProps}
         value={value}
         onChange={onChange}
+        pluginStateScope={stateScope}
         editableTableLabel={onEditTableCell ? locale.previewEditing.cell : undefined}
         onEditTableCell={onEditTableCell}
       />

@@ -17,6 +17,7 @@ export interface MarkdownViewOptions {
   renderBlock: (
     markdown: string,
     onChange: (markdown: string) => void,
+    stateScope: object,
     onEditCell?: (row: number, column: number, text: string) => void,
   ) => ReactNode;
 }
@@ -26,7 +27,10 @@ const renderedBlocks = new WeakMap<HTMLElement, {
   markdown: string;
   codeBlock: boolean;
   fenced: boolean;
+  stateScope: object;
 }>();
+// A plugin's write may recreate its widget after a later parsing update.
+const writtenPreview = new WeakMap<EditorView, { start: number; markdown: string; stateScope: object }>();
 
 class RenderedBlock extends WidgetType {
   constructor(
@@ -72,7 +76,9 @@ class RenderedBlock extends WidgetType {
     });
 
     const root = createRoot(element);
-    const block = { root, markdown: this.markdown, codeBlock: this.codeBlock, fenced: this.fenced };
+    const previous = writtenPreview.get(view);
+    const stateScope = previous?.start === this.start && previous.markdown === this.markdown ? previous.stateScope : {};
+    const block = { root, markdown: this.markdown, codeBlock: this.codeBlock, fenced: this.fenced, stateScope };
     renderedBlocks.set(element, block);
     this.render(block, element, view);
     return element;
@@ -87,18 +93,20 @@ class RenderedBlock extends WidgetType {
     return true;
   }
 
-  private render(block: { root: Root; markdown: string }, element: HTMLElement, view: EditorView) {
+  private render(block: { root: Root; markdown: string; stateScope: object }, element: HTMLElement, view: EditorView) {
     block.markdown = this.markdown;
     const apply = (current: string, next: string) => {
       if (!element.isConnected || next === current) return;
       const start = view.posAtDOM(element);
       if (view.state.sliceDoc(start, start + current.length) === current) {
+        if (!this.table) writtenPreview.set(view, { start, markdown: next, stateScope: block.stateScope });
         view.dispatch({ changes: markdownChange(current, next, start) });
       }
     };
     block.root.render(this.options.renderBlock(
       this.markdown,
       (next) => apply(this.markdown, next),
+      block.stateScope,
       this.table ? (row, column, text) => {
         const current = block.markdown;
         apply(current, replaceTableCell(current, row, column, text));
@@ -111,6 +119,23 @@ class RenderedBlock extends WidgetType {
     renderedBlocks.delete(element);
     queueMicrotask(() => block?.root.unmount());
   }
+}
+
+export function renderedTableCell(view: EditorView) {
+  const active = view.contentDOM.ownerDocument.activeElement;
+  const cell = active?.closest<HTMLTableCellElement>('.preview__editable-table :is(td, th)');
+  const row = cell?.closest<HTMLTableRowElement>('tr[data-table-line]');
+  const widget = row?.closest<HTMLElement>('.markdown-view__block');
+  if (!cell || !row || !widget || !view.contentDOM.contains(widget) || !renderedBlocks.has(widget)) return;
+  const input = cell.querySelector<HTMLInputElement>('.preview__cell-input');
+  return {
+    start: view.posAtDOM(widget),
+    row: Number(row.dataset.tableLine),
+    column: cell.cellIndex,
+    draft: input?.value,
+    input,
+    cell,
+  };
 }
 
 /** A rendered block is a CodeMirror widget, so its text selection belongs to the DOM. */
@@ -444,8 +469,10 @@ function decorate(
         (name === 'Image' && node.parent?.parent?.name === 'Document');
       if (rootBlock && previewBlocks.has(name) && !state.doc.sliceString(first.from, from).trim() &&
           !state.doc.sliceString(to, last.to).trim()) {
+        const unfinishedFence = name === 'FencedCode' && first.number === last.number;
         const isEditing = state.selection.ranges.some((range) =>
-          range.from < last.to && range.to > first.from,
+          (range.from < last.to && range.to > first.from) ||
+          (unfinishedFence && range.empty && range.head === first.to),
         );
         if (name === 'Table' || !isEditing) {
           const value = state.sliceDoc(first.from, last.to);
