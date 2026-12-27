@@ -51,6 +51,10 @@ function notePath(id: string): string {
   return join(notesDir(), `${id}.md`);
 }
 
+export function noteFileExists(id: string): boolean {
+  return existsSync(notePath(id));
+}
+
 /**
  * ディスクから読み出し、front-matter があれば剥がして本文だけを返す。
  * （エディタ表示用）

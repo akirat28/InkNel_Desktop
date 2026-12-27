@@ -142,7 +142,7 @@ export interface StorageApi {
   /**
    * 現在の保存先配下 (notes/ images/ attachments/ plugins/) を
    * 指定フォルダへコピーしてから設定 `storage.path` を切り替える。
-   * 古いフォルダは残す (安全側)。
+   * 両方にあるノートは更新日時の新しい方を残す。古いフォルダは残す (安全側)。
    */
   migrateTo(
     targetRoot: string,
@@ -238,6 +238,14 @@ export interface ShareProviderInfo {
   label: string;
   path: string | null;
   available: boolean;
+}
+
+export interface ShareMethod {
+  id: ShareProviderId;
+  /** 選んだときに保存先になるフォルダ。サービスが見つからなければ null */
+  folder: string | null;
+  /** 現在の保存先がこの方法に当たるか */
+  current: boolean;
 }
 
 export interface ShareStatus {
@@ -482,6 +490,12 @@ export interface PluginsApi {
 export interface ShareApi {
   /** iCloud / Dropbox / Google Drive のフォルダ検出結果を返す */
   detectProviders(): Promise<ShareProviderInfo[]>;
+  /** 選べる共有方法と、それぞれの保存先フォルダを返す */
+  listMethods(): Promise<ShareMethod[]>;
+  /** 共有フォルダに既にあるノートの数 */
+  countNotes(id: ShareProviderId): Promise<number>;
+  /** 共有フォルダを (無ければ) 作成してパスを返す */
+  prepareFolder(id: ShareProviderId): Promise<string>;
   /** 指定プロバイダの同期状態を返す */
   getStatus(provider: ShareProviderId): Promise<ShareStatus>;
   /**

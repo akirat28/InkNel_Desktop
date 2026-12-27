@@ -378,6 +378,37 @@ export interface Locale {
       errorSameAsCurrent: string;
       okUpdated: string;
     };
+    /** 「データ共有」の共有方法 ({{service}} はサービス名、{{count}} はノート数) */
+    share: {
+      title: string;
+      none: string;
+      noneDesc: string;
+      cloudDesc: string;
+      other: string;
+      otherDesc: string;
+      current: string;
+      available: string;
+      notFound: string;
+      folder: string;
+      connect: string;
+      connectNone: string;
+      chooseFolder: string;
+      install: string;
+      recheck: string;
+      notFoundHint: string;
+      failed: string;
+      ownTitle: string;
+      ownSteps: string[];
+      othersTitle: string;
+      othersSteps: string[];
+      notesTitle: string;
+      notes: string[];
+      confirmTitle: string;
+      confirmMerge: string;
+      confirmCopy: string;
+      keepLocal: string;
+      replaceLocal: string;
+    };
     storage: {
       sectionFolder: string;
       pillCustom: string;

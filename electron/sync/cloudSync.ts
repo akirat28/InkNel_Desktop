@@ -105,12 +105,20 @@ function detectICloud(home: string): { path: string | null; available: boolean }
   return { path: null, available: false };
 }
 
-function detectDropbox(
+export function detectDropbox(
   home: string,
+  env: NodeJS.ProcessEnv = process.env,
 ): { path: string | null; available: boolean } {
-  // Dropbox クライアントは ~/.dropbox/info.json に実パスを記録する
-  const infoPath = join(home, '.dropbox', 'info.json');
-  if (existsSync(infoPath)) {
+  // Dropbox クライアントは info.json に実パスを記録する
+  // (macOS / Linux は ~/.dropbox、Windows は APPDATA か LOCALAPPDATA の下)
+  const infoPaths = [
+    join(home, '.dropbox', 'info.json'),
+    ...[env.APPDATA, env.LOCALAPPDATA].flatMap((dir) =>
+      dir ? [join(dir, 'Dropbox', 'info.json')] : [],
+    ),
+  ];
+  for (const infoPath of infoPaths) {
+    if (!existsSync(infoPath)) continue;
     try {
       const info = JSON.parse(readFileSync(infoPath, 'utf8')) as Record<
         string,
@@ -130,6 +138,7 @@ function detectDropbox(
     join(home, 'Dropbox'),
     join(home, 'Dropbox (Personal)'),
     join(home, 'Library', 'CloudStorage', 'Dropbox'),
+    join(home, 'Library', 'CloudStorage', 'Dropbox-Personal'),
   ];
   for (const c of candidates) {
     if (existsSync(c)) return { path: c, available: true };

@@ -21,6 +21,7 @@ import {
   type Theme,
 } from '../settings';
 import { SUPPORTED_HIGHLIGHT_LANGS } from '../utils/highlight';
+import type { ShareMethod } from '../global';
 import {
   AI_MODEL_OPTIONS,
   AI_MODEL_SPECS,
@@ -2115,6 +2116,163 @@ function TemplateIcon() {
 // 以後の I/O はその直下の notes/, images/, attachments/ に対して行われる。
 // 既存のファイルは自動移動しないため、必要なら手動コピーで移行する。
 
+/** 編集中のノートを保存し終えるまで待つ */
+function flushPendingSaves(): Promise<void> {
+  return new Promise((resolve) => {
+    window.dispatchEvent(
+      new CustomEvent('inknel:flush-pending-saves', { detail: { resolve } }),
+    );
+  });
+}
+
+const SHARE_SERVICES: Partial<Record<ShareMethod['id'], { name: string; installUrl?: string }>> = {
+  dropbox: { name: 'Dropbox', installUrl: 'https://www.dropbox.com/install' },
+  icloud: { name: 'iCloud Drive' },
+  gdrive: { name: 'Google Drive', installUrl: 'https://www.google.com/drive/download/' },
+};
+const SHARE_ORDER = ['none', 'dropbox', 'icloud', 'gdrive', 'other'] as const;
+
+/** 共有方法の選択と、選んだ方法の状態・手順 */
+function ShareMethodSection({
+  root,
+  busy,
+  onConnect,
+  onChooseFolder,
+}: {
+  root: string;
+  busy: boolean;
+  onConnect: (method: ShareMethod, name: string) => void;
+  onChooseFolder: () => void;
+}) {
+  const s = useT().settings.share;
+  const [methods, setMethods] = useState<ShareMethod[]>([]);
+  // 未選択 (null) の間は使用中の方法を表示する
+  const [picked, setPicked] = useState<ShareMethod['id'] | 'other' | null>(null);
+
+  const refresh = () => {
+    window.api.share.listMethods().then(setMethods, () => setMethods([]));
+  };
+  useEffect(refresh, [root]);
+
+  if (methods.length === 0) return null;
+
+  const currentId = methods.find((m) => m.current)?.id ?? 'other';
+  const selected = picked ?? currentId;
+  const method = methods.find((m) => m.id === selected);
+  const service = method && SHARE_SERVICES[method.id];
+  const fill = (text: string) => text.replaceAll('{{service}}', service?.name ?? '');
+  const nameOf = (id: typeof selected) =>
+    id === 'none' ? s.none : id === 'other' ? s.other : SHARE_SERVICES[id]!.name;
+  const statusOf = (id: typeof selected) => {
+    if (id === currentId) return s.current;
+    if (id === 'none' || id === 'other') return null;
+    return methods.find((m) => m.id === id)?.folder ? s.available : s.notFound;
+  };
+
+  return (
+    <div className="share-methods">
+      <h4 className="storage-explain__title" id="share-methods-title">
+        <CloudIcon />
+        {s.title}
+      </h4>
+      <div className="share-methods__list" role="radiogroup" aria-labelledby="share-methods-title">
+        {SHARE_ORDER.map((id) => (
+          <label key={id} className={`share-methods__item ${selected === id ? 'is-selected' : ''}`}>
+            <input
+              type="radio"
+              name="share-method"
+              checked={selected === id}
+              onChange={() => setPicked(id)}
+            />
+            <span className="share-methods__name">{nameOf(id)}</span>
+            {statusOf(id) && (
+              <span className={`share-methods__status ${id === currentId ? 'is-current' : ''}`}>
+                {statusOf(id)}
+              </span>
+            )}
+          </label>
+        ))}
+      </div>
+
+      <div className="share-methods__detail">
+        <p>
+          {selected === 'none' ? s.noneDesc : selected === 'other' ? s.otherDesc : fill(s.cloudDesc)}
+        </p>
+        {service && !method.folder && <p>{fill(s.notFoundHint)}</p>}
+        {method?.folder && selected !== currentId && (
+          <p>
+            {s.folder}: <code>{method.folder}</code>
+          </p>
+        )}
+        <div className="share-methods__actions">
+          {selected === 'other' && (
+            <button type="button" className="storage-panel__btn" onClick={onChooseFolder} disabled={busy}>
+              {s.chooseFolder}
+            </button>
+          )}
+          {method?.folder && selected !== currentId && (
+            <button
+              type="button"
+              className="storage-panel__btn"
+              onClick={() => onConnect(method, nameOf(selected))}
+              disabled={busy}
+            >
+              {service ? fill(s.connect) : s.connectNone}
+            </button>
+          )}
+          {service && !method.folder && (
+            <>
+              {service.installUrl && (
+                <button
+                  type="button"
+                  className="storage-panel__btn"
+                  onClick={() => void window.api.shell.openExternal(service.installUrl!)}
+                >
+                  {fill(s.install)}
+                </button>
+              )}
+              <button type="button" className="storage-panel__btn storage-panel__btn--ghost" onClick={refresh}>
+                {s.recheck}
+              </button>
+            </>
+          )}
+        </div>
+
+        {service && (
+          <>
+            <h5>{s.ownTitle}</h5>
+            <ol>
+              {s.ownSteps.map((step) => (
+                <li key={step}>{fill(step)}</li>
+              ))}
+            </ol>
+          </>
+        )}
+        {selected === 'dropbox' && (
+          <>
+            <h5>{s.othersTitle}</h5>
+            <ol>
+              {s.othersSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </>
+        )}
+        {service && (
+          <>
+            <h5>{s.notesTitle}</h5>
+            <ul>
+              {s.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function StoragePanel({ settings, onChange }: PanelProps) {
   const t = useT();
   const [resolvedRoot, setResolvedRoot] = useState<string>('');
@@ -2129,6 +2287,12 @@ function StoragePanel({ settings, onChange }: PanelProps) {
   // フォルダピッカで選んだ後、「DB も初期化するか」を選ぶモーダルの状態。
   // null のときは非表示。null 以外のときはそのパスで選択待ち。
   const [pendingTarget, setPendingTarget] = useState<string | null>(null);
+  // 共有方法の切り替えを確認するモーダルの状態。null のときは非表示。
+  const [pendingShare, setPendingShare] = useState<{
+    method: ShareMethod;
+    name: string;
+    noteCount: number;
+  } | null>(null);
 
   const refreshRoot = async () => {
     try {
@@ -2154,13 +2318,7 @@ function StoragePanel({ settings, onChange }: PanelProps) {
       const picked = await window.api.storage.chooseFolder();
       if (!picked) return;
       // 保留中の保存はフラッシュしておく (どちらの選択肢でも安全側)
-      await new Promise<void>((resolve) => {
-        window.dispatchEvent(
-          new CustomEvent('inknel:flush-pending-saves', {
-            detail: { resolve },
-          }),
-        );
-      });
+      await flushPendingSaves();
       setPendingTarget(picked);
     } catch (err) {
       setMessage({
@@ -2168,6 +2326,52 @@ function StoragePanel({ settings, onChange }: PanelProps) {
         text:
           '保存先の変更に失敗しました: ' +
           (err instanceof Error ? err.message : String(err)),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 共有方法が選ばれたら、既存の共有ノート数を調べて確認モーダルへ進む。 */
+  const handleSelectMethod = async (method: ShareMethod, name: string) => {
+    setMessage(null);
+    setBusy(true);
+    try {
+      await flushPendingSaves();
+      const noteCount = await window.api.share.countNotes(method.id);
+      setPendingShare({ method, name, noteCount });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 確認モーダルで選ばれた方法へ切り替える。replaceLocal なら手元のノートを消す。 */
+  const handleConnect = async (replaceLocal: boolean) => {
+    if (!pendingShare) return;
+    if (
+      replaceLocal &&
+      !window.confirm(
+        '本当に手元のノートを消しますか?\n\n現在のノート・フォルダはすべて一覧から削除され、取り消しできません。\n(今の保存先にある .md ファイルは残ります)',
+      )
+    ) {
+      return;
+    }
+    const { id } = pendingShare.method;
+    setPendingShare(null);
+    setBusy(true);
+    try {
+      const folder = await window.api.share.prepareFolder(id);
+      const res = replaceLocal
+        ? await window.api.storage.resetAndSet(folder)
+        : await window.api.storage.migrateTo(folder);
+      onChange('storagePath', res.newRoot);
+      setRestartPrompt(
+        `共有方法を変更しました。\n\n新しい保存先:\n${res.newRoot}\n\n反映には再起動が必要です。OK を押すとアプリを再起動します。`,
+      );
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: `${t.settings.share.failed}: ${err instanceof Error ? err.message : String(err)}`,
       });
     } finally {
       setBusy(false);
@@ -2271,6 +2475,13 @@ function StoragePanel({ settings, onChange }: PanelProps) {
         </button>
       </div>
 
+      <ShareMethodSection
+        root={resolvedRoot}
+        busy={busy}
+        onConnect={(method, name) => void handleSelectMethod(method, name)}
+        onChooseFolder={() => void handleChangeFolder()}
+      />
+
       {/* ----- 仕組みの説明: 2 カード横並びで DB / .md を視覚化 ----- */}
       <div className="storage-explain">
         <h4 className="storage-explain__title">
@@ -2313,20 +2524,6 @@ function StoragePanel({ settings, onChange }: PanelProps) {
         </p>
       </div>
 
-      {/* ----- クラウド共有のヒント (アクセント色のチップ) ----- */}
-      <div className="storage-tip">
-        <span className="storage-tip__chip">
-          <CloudIcon />
-          クラウド共有
-        </span>
-        <p className="storage-tip__body">
-          保存先を <strong>iCloud Drive</strong> /{' '}
-          <strong>Dropbox</strong> / <strong>Google Drive</strong>{' '}
-          のフォルダに指定すると、複数 PC で同じノートを共有できます。
-          1 台で完結するなら、<strong>既定のまま</strong>でも問題ありません。
-        </p>
-      </div>
-
       {message && (
         <div
           className={`storage-panel__notice storage-panel__notice--${
@@ -2335,6 +2532,54 @@ function StoragePanel({ settings, onChange }: PanelProps) {
         >
           {message.type === 'error' ? <AlertIcon /> : <CheckIcon />}
           <span>{message.text}</span>
+        </div>
+      )}
+
+      {pendingShare !== null && (
+        <div
+          className="storage-panel__restart-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="share-confirm-title"
+        >
+          <div className="storage-panel__restart-modal">
+            <h4 id="share-confirm-title" className="storage-panel__restart-title">
+              {t.settings.share.confirmTitle.replace('{{service}}', pendingShare.name)}
+            </h4>
+            <p className="storage-panel__restart-message">
+              {pendingShare.method.folder}
+              {'\n\n'}
+              {pendingShare.noteCount > 0
+                ? t.settings.share.confirmMerge.replace('{{count}}', String(pendingShare.noteCount))
+                : t.settings.share.confirmCopy}
+            </p>
+            <div className="storage-panel__choice-actions">
+              <button
+                type="button"
+                className="storage-panel__btn"
+                autoFocus
+                onClick={() => void handleConnect(false)}
+              >
+                {t.settings.share.keepLocal}
+              </button>
+              {pendingShare.method.id !== 'none' && pendingShare.noteCount > 0 && (
+                <button
+                  type="button"
+                  className="storage-panel__btn storage-panel__btn--danger"
+                  onClick={() => void handleConnect(true)}
+                >
+                  {t.settings.share.replaceLocal}
+                </button>
+              )}
+              <button
+                type="button"
+                className="storage-panel__btn storage-panel__btn--ghost"
+                onClick={() => setPendingShare(null)}
+              >
+                {t.common.cancel}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

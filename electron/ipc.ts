@@ -69,6 +69,7 @@ import {
 } from './db/folders';
 import { getAllSettings, setSetting } from './db/settings';
 import {
+  noteFileExists,
   readBody,
   readBodyWithMeta,
   readFrontMatterOnly,
@@ -122,6 +123,8 @@ import {
   uninstallPlugin,
 } from './storage/pluginsDir';
 import { createBackup, restoreBackup } from './storage/backup';
+import { mergeNotesDir } from './storage/mergeNotes';
+import { countSharedNotes, listShareMethods, prepareShareFolder } from './sync/shareFolder';
 
 /** 画像 1 枚あたりの最大サイズ (バイト) */
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
@@ -1460,6 +1463,11 @@ export async function buildSyncPlan(): Promise<SyncPlan> {
   };
 }
 
+/** 保存先の .md があればその本文、無ければ DB の本文を返す (書き出し用)。 */
+function readBodyOrDb(id: string): string {
+  return noteFileExists(id) ? readBody(id) : (getNoteBody(id) ?? '');
+}
+
 /**
  * "a/b/c" 形式に正規化（前後スラッシュ除去・連続スラッシュ畳み込み・空セグメント除去）。
  * パストラバーサル対策として `.` / `..` セグメントとバックスラッシュを含むセグメントは除外する。
@@ -1536,7 +1544,7 @@ export function registerIpc(): void {
       const updated = updateNoteMeta(id, patch);
       // ディスク上の front-matter も最新メタで書き換え
       try {
-        const body = readBody(id);
+        const body = readBodyOrDb(id);
         writeNoteFile(updated, body);
       } catch (err) {
         console.warn('[notes:update-meta] disk rewrite failed:', err);
@@ -1566,7 +1574,7 @@ export function registerIpc(): void {
     (_e, id: string, isProtected: boolean): NoteMeta => {
       const updated = setNoteProtected(id, isProtected);
       try {
-        const body = readBody(id);
+        const body = readBodyOrDb(id);
         writeNoteFile(updated, body);
       } catch (err) {
         console.warn('[notes:set-protected] disk rewrite failed:', err);
@@ -1582,7 +1590,7 @@ export function registerIpc(): void {
     (_e, id: string, isSecret: boolean): NoteMeta => {
       const updated = setNoteSecret(id, isSecret);
       try {
-        const body = readBody(id);
+        const body = readBodyOrDb(id);
         writeNoteFile(updated, body);
       } catch (err) {
         console.warn('[notes:set-secret] disk rewrite failed:', err);
@@ -1600,7 +1608,7 @@ export function registerIpc(): void {
       if (!updated) return null;
       // front-matter にも書き込んで他デバイスへ同期
       try {
-        const body = readBody(id);
+        const body = readBodyOrDb(id);
         writeNoteFile(updated, body);
       } catch (err) {
         console.warn('[notes:set-icon-color] disk rewrite failed:', err);
@@ -1618,7 +1626,7 @@ export function registerIpc(): void {
       if (!target) throw new Error(`linked note not found: ${linkedNoteId}`);
       const updated = addNoteLink(id, linkedNoteId);
       try {
-        const body = readBody(id);
+        const body = readBodyOrDb(id);
         writeNoteFile(updated, body);
       } catch (err) {
         console.warn('[notes:add-link] disk rewrite failed:', err);
@@ -1634,7 +1642,7 @@ export function registerIpc(): void {
     (_e, id: string, linkedNoteId: string): NoteMeta => {
       const updated = removeNoteLink(id, linkedNoteId);
       try {
-        const body = readBody(id);
+        const body = readBodyOrDb(id);
         writeNoteFile(updated, body);
       } catch (err) {
         console.warn('[notes:remove-link] disk rewrite failed:', err);
@@ -1917,7 +1925,7 @@ export function registerIpc(): void {
         try {
           const note = getNote(id);
           if (!note) continue;
-          const body = readBody(id);
+          const body = readBodyOrDb(id);
           writeNoteFile(note, body);
         } catch (err) {
           console.warn(
@@ -2184,8 +2192,9 @@ export function registerIpc(): void {
    * 現在の保存先 (`getStorageRoot()`) 配下の notes/ images/ attachments/ plugins/
    * を `targetRoot` にコピーしてから、設定 `storage.path` を `targetRoot` に切り替える。
    *
-   * 同名ファイルは新ルート側を上書き (force: true)。コピー後に古いフォルダの
-   * 中身は削除しない (ユーザーが手動でクリーンアップする想定。安全側に倒す)。
+   * 新ルートに既にあるノートは更新日時の新しい方を残し、画像と添付 (内容ハッシュ名) は
+   * 無いものだけコピーする。コピー後に古いフォルダの中身は削除しない
+   * (ユーザーが手動でクリーンアップする想定。安全側に倒す)。
    *
    * targetRoot がそのまま現ルートと一致する場合は no-op。
    */
@@ -2221,15 +2230,17 @@ export function registerIpc(): void {
           continue;
         }
         try {
-          mkdirSync(to, { recursive: true });
-          // cpSync は Node 16.7+ で利用可。recursive: true でディレクトリ丸ごとコピー。
-          // force: true で同名ファイルを上書き、preserveTimestamps で mtime を維持
-          // (時系列ベースの sync を破壊しない)。
-          cpSync(from, to, {
-            recursive: true,
-            force: true,
-            preserveTimestamps: true,
-          });
+          if (sub === 'notes') {
+            await mergeNotesDir(from, to);
+          } else {
+            mkdirSync(to, { recursive: true });
+            // preserveTimestamps で mtime を維持 (時系列ベースの sync を破壊しない)。
+            cpSync(from, to, {
+              recursive: true,
+              force: sub === 'plugins',
+              preserveTimestamps: true,
+            });
+          }
           copied++;
         } catch (err) {
           console.warn('[storage:migrate-to] failed for', sub, err);
@@ -2239,6 +2250,9 @@ export function registerIpc(): void {
 
       // 設定書き換え。clearStorageRootCache 経由で次回 I/O から新ルートが解決される。
       setSetting(STORAGE_PATH_SETTING_KEY, target);
+      // 前の保存先での同期時刻が残ると、それより古い共有ノートが「同期済み」と
+      // みなされて取り込まれないため、次回は全件を比較させる。
+      setSetting(STORAGE_LAST_SYNC_KEY, '0');
       clearStorageRootCache();
       // 他ウィンドウにも settings 変更を通知
       for (const win of BrowserWindow.getAllWindows()) {
@@ -2301,7 +2315,7 @@ export function registerIpc(): void {
       for (const note of allNotes) {
         try {
           // 既存ディスク内容（front-matter 剥離済み）を保ちつつメタを最新化
-          const body = readBody(note.id);
+          const body = readBodyOrDb(note.id);
           updateNoteBodyText(note.id, body, { touch: false });
           writeNoteFile(note, body);
           written++;
@@ -2346,13 +2360,7 @@ export function registerIpc(): void {
           if (!note) continue;
           // body は既存 disk があればそれを尊重（外部編集の取り込み）、
           // 無ければ DB 側のキャッシュ本文（updateNoteBodyText で蓄積されたもの）を使う
-          let body = '';
-          try {
-            const existing = readBodyWithMeta(target.id);
-            body = existing.body;
-          } catch {
-            body = readBody(target.id);
-          }
+          const body = readBodyOrDb(target.id);
           updateNoteBodyText(target.id, body, { touch: false });
           writeNoteFile(note, body);
           saved++;
@@ -2760,7 +2768,7 @@ export function registerIpc(): void {
 
       for (const note of allNotes) {
         try {
-          const body = readBody(note.id);
+          const body = readBodyOrDb(note.id);
           for (const m of body.matchAll(imageRe)) refImages.add(m[1]);
           for (const m of body.matchAll(attachmentRe))
             refAttachments.add(m[1]);
@@ -3120,6 +3128,10 @@ export function registerIpc(): void {
   ipcMain.handle('share:detect-providers', () => {
     return detectProviders();
   });
+
+  ipcMain.handle('share:list-methods', () => listShareMethods());
+  ipcMain.handle('share:count-notes', (_e, id: ShareProvider) => countSharedNotes(id));
+  ipcMain.handle('share:prepare-folder', (_e, id: ShareProvider) => prepareShareFolder(id));
 
   ipcMain.handle('share:get-status', (_e, provider: ShareProvider) => {
     return getSyncStatus(provider);

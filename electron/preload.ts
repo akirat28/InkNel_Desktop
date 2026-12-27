@@ -559,6 +559,24 @@ contextBridge.exposeInMainWorld('api', {
     > {
       return ipcRenderer.invoke('share:detect-providers');
     },
+    /** 選べる共有方法と、それぞれの保存先フォルダを返す */
+    listMethods(): Promise<
+      Array<{
+        id: 'none' | 'icloud' | 'dropbox' | 'gdrive';
+        folder: string | null;
+        current: boolean;
+      }>
+    > {
+      return ipcRenderer.invoke('share:list-methods');
+    },
+    /** 共有フォルダに既にあるノートの数 */
+    countNotes(id: 'none' | 'icloud' | 'dropbox' | 'gdrive'): Promise<number> {
+      return ipcRenderer.invoke('share:count-notes', id);
+    },
+    /** 共有フォルダを (無ければ) 作成してパスを返す */
+    prepareFolder(id: 'none' | 'icloud' | 'dropbox' | 'gdrive'): Promise<string> {
+      return ipcRenderer.invoke('share:prepare-folder', id);
+    },
     /** 指定プロバイダの現在の同期状態を返す */
     getStatus(
       provider: 'none' | 'icloud' | 'dropbox' | 'gdrive',
