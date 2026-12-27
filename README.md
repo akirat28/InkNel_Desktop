@@ -53,7 +53,7 @@ InkNel は **Markdown を一級市民として扱う** ローカルファース�
 - **AI 要約 / 整形**: 見出し別要約・箇条書き整理・コードブロック改善・表整形・HTML → Markdown 変換
 
 ### プラグインシステム
-- **リモートカタログから取得**: `inknel.ary-ap.com/plugins/plugins.json` を参照
+- **リモートカタログから取得**: `inknel.craift-tek.com/plugins/plugins.json` を参照
 - **ダウンロード &amp; インポートの 2 段階**: ファイル取得とランタイム登録を明確に分離
 - **ランタイム読み込み**: 取得した JS プラグインを Blob URL 経由で動的 import
 - **削除可能**: UI から完全に取り除く、再ダウンロードで復活

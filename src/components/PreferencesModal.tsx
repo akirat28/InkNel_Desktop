@@ -2523,7 +2523,7 @@ function FolderOpenIcon() {
  * 公式プラグインカタログ URL（変更不可・常時取得）。
  * ユーザーが settings.pluginCatalogUrls に追加した URL も合わせて取得する。
  */
-const PLUGIN_CATALOG_URL = 'https://inknel.ary-ap.com/plugins/plugins.json';
+const PLUGIN_CATALOG_URL = 'https://inknel.craift-tek.com/plugins/plugins.json';
 
 interface RemotePluginRow {
   id: string;

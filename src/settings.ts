@@ -323,7 +323,7 @@ export interface AppSettings {
   importedPlugins: string[];
   /**
    * ユーザーが追加したプラグインカタログ URL の一覧（plugins.json への絶対 URL）。
-   * 既定の公式カタログ（https://inknel.ary-ap.com/plugins/plugins.json）は
+   * 既定の公式カタログ（https://inknel.craift-tek.com/plugins/plugins.json）は
    * コード側で常に先頭に固定で組み込まれるため、ここには含めない。
    * 空配列が既定。
    */

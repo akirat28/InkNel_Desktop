@@ -3175,7 +3175,7 @@ export function registerIpc(): void {
   // 明示的に登録した URL のホスト名のみを「プラグインを取得して良い」場所として扱う。
   // これがないと renderer 由来の任意 URL でプラグインがインストールされてしまい、
   // MITM や XSS 起点の永続バックドアに繋がる (security audit HIGH#4)。
-  const OFFICIAL_PLUGIN_HOST = 'inknel.ary-ap.com';
+  const OFFICIAL_PLUGIN_HOST = 'inknel.craift-tek.com';
   function getAllowedPluginHosts(): Set<string> {
     const hosts = new Set<string>([OFFICIAL_PLUGIN_HOST]);
     try {
