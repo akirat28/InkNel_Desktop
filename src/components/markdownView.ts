@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { markdownChange } from '../utils/markdownChange';
 import { replaceTableCell } from '../utils/markdownTable';
 import { findVisualColorSpans } from '../utils/colorSpan';
+import { dedentFence, fenceIndent, indentColumns, indentFence } from '../utils/fenceIndent';
 import { slugifyForAnchor } from './Preview';
 
 export interface MarkdownViewOptions {
@@ -48,6 +49,7 @@ class RenderedBlock extends WidgetType {
     private table: boolean,
     private codeBlock: boolean,
     private fenced: boolean,
+    private nested: boolean,
   ) {
     super();
   }
@@ -55,12 +57,16 @@ class RenderedBlock extends WidgetType {
   eq(other: RenderedBlock) {
     return this.markdown === other.markdown && this.options === other.options &&
       this.id === other.id && this.table === other.table && this.codeBlock === other.codeBlock &&
-      this.fenced === other.fenced;
+      this.fenced === other.fenced && this.nested === other.nested;
   }
 
   toDOM(view: EditorView) {
     const element = document.createElement('div');
     element.className = 'markdown-view__block';
+    if (this.nested) {
+      element.classList.add('markdown-view__block--nested');
+      element.style.setProperty('--fence-indent', String(indentColumns(fenceIndent(this.markdown))));
+    }
     if (!this.table) {
       element.tabIndex = 0;
       element.setAttribute('aria-label', this.options.editBlockLabel);
@@ -111,9 +117,15 @@ class RenderedBlock extends WidgetType {
         view.dispatch({ changes: markdownChange(current, next, start) });
       }
     };
+    // Fences may be indented, e.g. inside a list item. Plugins look for and write back
+    // unindented fences, so the indentation is removed here and restored on every write.
+    const indent = this.fenced ? fenceIndent(this.markdown) : '';
+    const shown = this.fenced ? dedentFence(this.markdown) : this.markdown;
     block.root.render(this.options.renderBlock(
-      this.markdown,
-      (next) => apply(this.markdown, next),
+      shown,
+      (next) => {
+        if (next !== shown) apply(this.markdown, indentFence(next, indent));
+      },
       block.stateScope,
       this.table ? (row, column, text) => {
         const current = block.markdown;
@@ -266,7 +278,7 @@ function renderedSource(widget: HTMLElement, target: Element, y: number) {
     const left = bounds.left + pre.clientLeft + parseFloat(style.paddingLeft);
     return {
       line,
-      source: block.markdown.split('\n')[line],
+      source: (block.fenced ? dedentFence(block.markdown) : block.markdown).split('\n')[line],
       bounds: new DOMRect(left, top + rowIndex * lineHeight, pre.clientWidth - 2 * parseFloat(style.paddingLeft), lineHeight),
       style: codeStyle,
       lineHeight: `${lineHeight}px`,
@@ -400,6 +412,14 @@ const inlineStyles: Record<string, string> = {
 const inlineMarkers = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark', 'HeaderMark', 'QuoteMark']);
 const previewBlocks = new Set(['Table', 'FencedCode', 'CodeBlock', 'HorizontalRule', 'Image']);
 
+/** Whether every ancestor is a list, so the block's lines carry nothing but indentation. */
+function isInList(node: ReturnType<ReturnType<typeof syntaxTree>['resolve']>): boolean {
+  let parent = node.parent;
+  if (parent?.name !== 'ListItem') return false;
+  while (parent && /^(?:ListItem|BulletList|OrderedList)$/.test(parent.name)) parent = parent.parent;
+  return parent?.name === 'Document';
+}
+
 function decorate(
   state: EditorState,
   options: MarkdownViewOptions,
@@ -478,7 +498,8 @@ function decorate(
       if (name === 'InlineCode') inlineCode.push({ from, to });
       const rootBlock = node.parent?.name === 'Document' ||
         (name === 'Image' && node.parent?.parent?.name === 'Document');
-      if (rootBlock && previewBlocks.has(name) && !state.doc.sliceString(first.from, from).trim() &&
+      const nestedFence = name === 'FencedCode' && !rootBlock && isInList(node);
+      if ((rootBlock || nestedFence) && previewBlocks.has(name) && !state.doc.sliceString(first.from, from).trim() &&
           !state.doc.sliceString(to, last.to).trim()) {
         const unfinishedFence = name === 'FencedCode' && first.number === last.number;
         const isEditing = state.selection.ranges.some((range) =>
@@ -496,7 +517,7 @@ function decorate(
             widget: new RenderedBlock(
               id,
               value, options, first.from, name === 'Table', name === 'FencedCode' || name === 'CodeBlock',
-              name === 'FencedCode',
+              name === 'FencedCode', nestedFence,
             ),
           }).range(first.from, last.to);
           marks.push(range);

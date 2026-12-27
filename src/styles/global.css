@@ -5989,6 +5989,11 @@ body.is-selection-contained .is-selection-root {
   contain: inline-size;
 }
 
+/* リスト内のコードブロックは、項目の本文に合わせて字下げする */
+.markdown-view__block--nested {
+  padding-inline-start: calc(var(--fence-indent) * 0.45em);
+}
+
 .markdown-view__widget-source {
   position: absolute;
   z-index: 1;
