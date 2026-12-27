@@ -51,7 +51,7 @@ const en: Locale = {
     notes: 'Notes',
     storageUnconfigured: 'Storage folder is not configured',
     storageUnconfiguredHint:
-      'Pick a folder in Settings → Storage to enable the sync panel.',
+      'Pick a folder in Settings → Data Sharing to enable the sync panel.',
     expandAll: 'Expand all',
     collapseAll: 'Collapse all',
     historyClear: 'Clear history',
@@ -214,7 +214,7 @@ const en: Locale = {
       codeBlock: 'Code Block',
       template: 'Template',
       protection: 'Security',
-      storage: 'Storage & Backup',
+      storage: 'Data Sharing',
       calendar: 'Calendar',
       plugins: 'Plugins',
       maintenance: 'Maintenance',

@@ -1752,7 +1752,7 @@ function FileItemIcon() {
 
 /**
  * 保存先フォルダ未設定時にサイドバーの「同期」モードに表示する案内。
- * 設定画面の「保存先」カテゴリへユーザーを誘導する。
+ * 設定画面の「データ共有」カテゴリへユーザーを誘導する。
  */
 function StorageNotConfigured() {
   return (
@@ -1781,7 +1781,7 @@ function StorageNotConfigured() {
         <strong>ファイル保存先フォルダ</strong>を指定してください。
       </p>
       <p className="storage-sync__empty-hint">
-        設定 → <strong>保存先</strong> → 「フォルダを選択」
+        設定 → <strong>データ共有</strong> → 「フォルダを変更」
       </p>
     </div>
   );

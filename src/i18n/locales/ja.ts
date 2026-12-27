@@ -51,7 +51,7 @@ const ja: Locale = {
     notes: 'ノート',
     storageUnconfigured: '保存先が未設定です',
     storageUnconfiguredHint:
-      '設定 → 保存先 でフォルダを指定すると同期パネルが利用できます。',
+      '設定 → データ共有 でフォルダを指定すると同期パネルが利用できます。',
     expandAll: 'すべて展開',
     collapseAll: 'すべて折りたたみ',
     historyClear: '履歴をクリア',
@@ -214,7 +214,7 @@ const ja: Locale = {
       codeBlock: 'コードブロック',
       template: 'テンプレート',
       protection: 'セキュリティ',
-      storage: '保存先とバックアップ',
+      storage: 'データ共有',
       calendar: 'カレンダー',
       plugins: 'プラグイン',
       maintenance: 'メンテナンス',

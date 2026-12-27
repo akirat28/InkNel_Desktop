@@ -56,6 +56,7 @@ type CategoryKey =
   | 'template'
   | 'protection'
   | 'storage'
+  | 'backup'
   | 'calendar'
   | 'plugins'
   | 'maintenance'
@@ -88,6 +89,7 @@ export default function PreferencesModal({
       { key: 'template', label: t.settings.categories.template },
       { key: 'protection', label: t.settings.categories.protection },
       { key: 'storage', label: t.settings.categories.storage },
+      { key: 'backup', label: t.settings.categories.backup },
       { key: 'calendar', label: t.settings.categories.calendar },
       { key: 'plugins', label: t.settings.categories.plugins },
       { key: 'maintenance', label: t.settings.categories.maintenance },
@@ -166,8 +168,10 @@ export default function PreferencesModal({
               <ProtectionPanel settings={settings} onChange={onChange} />
             )}
             {active === 'storage' && (
+              <StoragePanel settings={settings} onChange={onChange} />
+            )}
+            {active === 'backup' && (
               <>
-                <StoragePanel settings={settings} onChange={onChange} />
                 <BackupPanel />
                 <RestorePanel />
               </>
@@ -2105,7 +2109,7 @@ function TemplateIcon() {
   );
 }
 
-// ----- 保存先パネル -----
+// ----- データ共有 (保存先) パネル -----
 // ノート (.md) / 画像 / 添付ファイルが書き出されるルートフォルダを設定する。
 // 既定は OS の userData フォルダ。ユーザーが任意のフォルダを指定すると、
 // 以後の I/O はその直下の notes/, images/, attachments/ に対して行われる。
