@@ -16,6 +16,7 @@ import { getAllSettings, setSetting } from './db/settings';
 import { purgeOldTrash } from './db/notes';
 import { purgeOldTombstones } from './storage/notesFiles';
 import { registerIpc } from './ipc';
+import { startDropboxSync } from './sync/dropbox';
 import {
   registerInknelImagePrivileged,
   handleInknelImageProtocol,
@@ -771,6 +772,7 @@ app.whenReady().then(() => {
   handleInknelImageProtocol();
   handleInknelPluginProtocol();
   registerIpc();
+  startDropboxSync();
   ipcMain.handle('preferences:open-window', () => openPreferencesWindow());
   ipcMain.on(
     'macro:saved-list',

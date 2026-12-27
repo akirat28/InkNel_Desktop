@@ -408,6 +408,32 @@ export interface Locale {
       confirmCopy: string;
       keepLocal: string;
       replaceLocal: string;
+      dropboxFolder: string;
+      switchFirst: string;
+    };
+    /** Dropbox にログインして同期する方式 */
+    dropbox: {
+      desc: string;
+      unavailable: string;
+      login: string;
+      relogin: string;
+      codeHint: string;
+      codeLabel: string;
+      connect: string;
+      connecting: string;
+      connectedAs: string;
+      syncNow: string;
+      syncing: string;
+      lastSync: string;
+      never: string;
+      disconnect: string;
+      disconnectConfirm: string;
+      needsLogin: string;
+      failed: string;
+      stepsTitle: string;
+      steps: string[];
+      notesTitle: string;
+      notes: string[];
     };
     storage: {
       sectionFolder: string;

@@ -1715,6 +1715,64 @@ export default function App() {
     return () => window.removeEventListener('inknel:notes-changed', handler);
   }, []);
 
+  // ----- Dropbox から取り込んだノートを画面に反映 -----
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+  const closeTabRef = useRef<((id: string) => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (isPreferencesWindow) return;
+    return window.api?.dropbox.onPulled(async (ids) => {
+      const id = activeIdRef.current;
+      const typing = pendingBody.current;
+      // 1 件ごとの通知は開いているノートだけ反映し、一覧の更新は最後の通知 (空) でまとめて行う
+      if (ids.length > 0 && !ids.some((x) => x === id || x === typing?.id)) return;
+      if (typing && ids.includes(typing.id)) {
+        // 入力中の内容がこの後保存されて取り込んだ版を上書きするので、控えを残す
+        const [meta, theirs] = await Promise.all([
+          window.api.notes.list().then((all) => all.find((n) => n.id === typing.id)),
+          window.api.notes.readBody(typing.id),
+        ]);
+        if (!meta) {
+          // 他の端末で削除された。保存先が無くなるので、入力中の内容を新しいノートにする
+          pendingBody.current = null;
+          await window.api.notes.create({ body: typing.body });
+        } else if (theirs !== typing.body) {
+          await window.api.notes.create({
+            title: `${meta.title} (競合)`,
+            folder: meta.folder,
+            body: theirs,
+          });
+        }
+      }
+      const [list, folderList, colors] = await Promise.all([
+        window.api.notes.list(),
+        window.api.folders.list(),
+        window.api.folders.listIconColors(),
+      ]);
+      setNotes(list);
+      setFolders(folderList);
+      setFolderIconColors(colors);
+      if (!id || !ids.includes(id) || pendingBody.current?.id === id) return;
+      const meta = list.find((n) => n.id === id);
+      if (!meta) {
+        // 開いているノートが他の端末で削除された
+        await closeTabRef.current?.(id);
+        return;
+      }
+      const text = await window.api.notes.readBody(id);
+      if (activeIdRef.current !== id || pendingBody.current?.id === id) return;
+      // 名前やタグを編集中なら、その欄は触らず本文だけ差し替える
+      if (pendingMeta.current?.id !== id) {
+        setEditingTitle(meta.title);
+        setEditingFolder(meta.folder);
+        setEditingTags(meta.tags ?? []);
+      }
+      setBody(text);
+      sessionImagesRef.current = extractImageRefs(text);
+      sessionAttachmentsRef.current = extractAttachmentRefs(text);
+    });
+  }, []);
+
   // ----- 他コンポーネント (StoragePanel 等) からの flush 要求 -----
   // 保留中の自動保存をディスクへ書き出してから resolve を呼ぶ。
   // detail.resolve に Promise の解決関数が入っている。
@@ -1788,6 +1846,7 @@ export default function App() {
     },
     [openTabIds, activeId, flushPendingSaves, selectNote, previewTabId],
   );
+  closeTabRef.current = closeTab;
 
   // ----- 複数タブを一括で閉じる（右クリックメニューの「すべて閉じる」等） -----
   const closeTabs = useCallback(

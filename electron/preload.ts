@@ -547,6 +547,37 @@ contextBridge.exposeInMainWorld('api', {
     },
   },
 
+  dropbox: {
+    status(): Promise<unknown> {
+      return ipcRenderer.invoke('dropbox:status');
+    },
+    /** ブラウザで Dropbox の許可画面を開く */
+    beginLogin(): Promise<void> {
+      return ipcRenderer.invoke('dropbox:begin-login');
+    },
+    /** 許可画面に表示されたコードで接続する */
+    finishLogin(code: string): Promise<void> {
+      return ipcRenderer.invoke('dropbox:finish-login', code);
+    },
+    disconnect(): Promise<void> {
+      return ipcRenderer.invoke('dropbox:disconnect');
+    },
+    sync(): Promise<void> {
+      return ipcRenderer.invoke('dropbox:sync');
+    },
+    onStatus(callback: (status: unknown) => void): () => void {
+      const handler = (_e: Electron.IpcRendererEvent, status: unknown) => callback(status);
+      ipcRenderer.on('dropbox:status', handler);
+      return () => ipcRenderer.removeListener('dropbox:status', handler);
+    },
+    /** Dropbox からノートを取り込んだとき、その id の一覧を受け取る */
+    onPulled(callback: (noteIds: string[]) => void): () => void {
+      const handler = (_e: Electron.IpcRendererEvent, ids: string[]) => callback(ids);
+      ipcRenderer.on('dropbox:pulled', handler);
+      return () => ipcRenderer.removeListener('dropbox:pulled', handler);
+    },
+  },
+
   share: {
     /** iCloud / Dropbox / Google Drive の利用可否を返す */
     detectProviders(): Promise<

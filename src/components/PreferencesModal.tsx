@@ -21,7 +21,7 @@ import {
   type Theme,
 } from '../settings';
 import { SUPPORTED_HIGHLIGHT_LANGS } from '../utils/highlight';
-import type { ShareMethod } from '../global';
+import type { DropboxStatus, ShareMethod } from '../global';
 import {
   AI_MODEL_OPTIONS,
   AI_MODEL_SPECS,
@@ -2130,7 +2130,155 @@ const SHARE_SERVICES: Partial<Record<ShareMethod['id'], { name: string; installU
   icloud: { name: 'iCloud Drive' },
   gdrive: { name: 'Google Drive', installUrl: 'https://www.google.com/drive/download/' },
 };
-const SHARE_ORDER = ['none', 'dropbox', 'icloud', 'gdrive', 'other'] as const;
+const SHARE_ORDER = ['none', 'dropboxLogin', 'dropbox', 'icloud', 'gdrive', 'other'] as const;
+
+/** Dropbox にログインして同期する方式の状態と操作 */
+function DropboxDetail({
+  status,
+  localRoot,
+  onStatus,
+}: {
+  status: DropboxStatus;
+  /** 保存先が既定のフォルダか (それ以外では同期できない) */
+  localRoot: boolean;
+  onStatus: (status: DropboxStatus) => void;
+}) {
+  const t = useT();
+  const s = t.settings.dropbox;
+  const [code, setCode] = useState('');
+  const [waitingCode, setWaitingCode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const run = async (task: () => Promise<void>) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await task();
+    } catch (err) {
+      setFailure(ipcErrorMessage(err));
+    } finally {
+      setBusy(false);
+      onStatus(await window.api.dropbox.status());
+    }
+  };
+  const login = () =>
+    run(async () => {
+      await window.api.dropbox.beginLogin();
+      setWaitingCode(true);
+    });
+  const connect = () =>
+    run(async () => {
+      await window.api.dropbox.finishLogin(code);
+      setWaitingCode(false);
+      setCode('');
+    });
+  const disconnect = () => {
+    if (window.confirm(s.disconnectConfirm)) void run(() => window.api.dropbox.disconnect());
+  };
+
+  const connected = status.account !== null;
+  const canLogin = status.configured && localRoot && (!connected || status.needsLogin);
+
+  return (
+    <>
+      <p>{s.desc}</p>
+      {!status.configured && <p>{s.unavailable}</p>}
+      {status.configured && !localRoot && <p>{t.settings.share.switchFirst}</p>}
+      {connected && (
+        <p>
+          {s.connectedAs}: <strong>{status.account}</strong>
+          <br />
+          {s.lastSync}: {status.lastSync ? new Date(status.lastSync).toLocaleString() : s.never}
+        </p>
+      )}
+      {status.needsLogin ? (
+        <p className="share-methods__error">{s.needsLogin}</p>
+      ) : (
+        status.error && (
+          <p className="share-methods__error">
+            {s.failed}: {status.error}
+          </p>
+        )
+      )}
+      <div className="share-methods__actions">
+        {canLogin && (
+          <button type="button" className="storage-panel__btn" onClick={() => void login()} disabled={busy}>
+            {connected ? s.relogin : s.login}
+          </button>
+        )}
+        {connected && !status.needsLogin && (
+          <button
+            type="button"
+            className="storage-panel__btn"
+            onClick={() => void run(() => window.api.dropbox.sync())}
+            disabled={busy || status.running}
+          >
+            {status.running ? s.syncing : s.syncNow}
+          </button>
+        )}
+        {connected && (
+          <button
+            type="button"
+            className="storage-panel__btn storage-panel__btn--ghost"
+            onClick={disconnect}
+            disabled={busy}
+          >
+            {s.disconnect}
+          </button>
+        )}
+      </div>
+      {canLogin && waitingCode && (
+        <form
+          className="share-methods__code"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void connect();
+          }}
+        >
+          <label htmlFor="dropbox-code">{s.codeHint}</label>
+          <div className="share-methods__actions">
+            <input
+              id="dropbox-code"
+              className="prefs__input"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder={s.codeLabel}
+              autoComplete="off"
+              autoFocus
+            />
+            <button type="submit" className="storage-panel__btn" disabled={busy || !code.trim()}>
+              {busy ? s.connecting : s.connect}
+            </button>
+          </div>
+        </form>
+      )}
+      {failure && (
+        <p className="share-methods__error" role="alert">
+          {failure}
+        </p>
+      )}
+      <h5>{s.stepsTitle}</h5>
+      <ol>
+        {s.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <h5>{s.notesTitle}</h5>
+      <ul>
+        {s.notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Electron が IPC のエラーに付ける前置きを外す */
+function ipcErrorMessage(err: unknown): string {
+  const text = err instanceof Error ? err.message : String(err);
+  return text.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '');
+}
 
 /** 共有方法の選択と、選んだ方法の状態・手順 */
 function ShareMethodSection({
@@ -2144,28 +2292,42 @@ function ShareMethodSection({
   onConnect: (method: ShareMethod, name: string) => void;
   onChooseFolder: () => void;
 }) {
-  const s = useT().settings.share;
+  const { share: s, dropbox: dropboxText } = useT().settings;
   const [methods, setMethods] = useState<ShareMethod[]>([]);
+  const [dropbox, setDropbox] = useState<DropboxStatus | null>(null);
   // 未選択 (null) の間は使用中の方法を表示する
-  const [picked, setPicked] = useState<ShareMethod['id'] | 'other' | null>(null);
+  const [picked, setPicked] = useState<ShareMethod['id'] | 'dropboxLogin' | 'other' | null>(null);
 
   const refresh = () => {
     window.api.share.listMethods().then(setMethods, () => setMethods([]));
   };
   useEffect(refresh, [root]);
+  useEffect(() => {
+    window.api.dropbox.status().then(setDropbox, () => undefined);
+    return window.api.dropbox.onStatus(setDropbox);
+  }, []);
 
-  if (methods.length === 0) return null;
+  if (methods.length === 0 || !dropbox) return null;
 
-  const currentId = methods.find((m) => m.current)?.id ?? 'other';
+  const localRoot = methods.some((m) => m.id === 'none' && m.current);
+  const currentId = dropbox.account ? 'dropboxLogin' : (methods.find((m) => m.current)?.id ?? 'other');
   const selected = picked ?? currentId;
   const method = methods.find((m) => m.id === selected);
   const service = method && SHARE_SERVICES[method.id];
   const fill = (text: string) => text.replaceAll('{{service}}', service?.name ?? '');
   const nameOf = (id: typeof selected) =>
-    id === 'none' ? s.none : id === 'other' ? s.other : SHARE_SERVICES[id]!.name;
+    id === 'none'
+      ? s.none
+      : id === 'other'
+        ? s.other
+        : id === 'dropboxLogin'
+          ? 'Dropbox'
+          : id === 'dropbox'
+            ? s.dropboxFolder
+            : SHARE_SERVICES[id]!.name;
   const statusOf = (id: typeof selected) => {
     if (id === currentId) return s.current;
-    if (id === 'none' || id === 'other') return null;
+    if (id === 'none' || id === 'other' || id === 'dropboxLogin') return null;
     return methods.find((m) => m.id === id)?.folder ? s.available : s.notFound;
   };
 
@@ -2195,77 +2357,90 @@ function ShareMethodSection({
       </div>
 
       <div className="share-methods__detail">
-        <p>
-          {selected === 'none' ? s.noneDesc : selected === 'other' ? s.otherDesc : fill(s.cloudDesc)}
-        </p>
-        {service && !method.folder && <p>{fill(s.notFoundHint)}</p>}
-        {method?.folder && selected !== currentId && (
-          <p>
-            {s.folder}: <code>{method.folder}</code>
-          </p>
-        )}
-        <div className="share-methods__actions">
-          {selected === 'other' && (
-            <button type="button" className="storage-panel__btn" onClick={onChooseFolder} disabled={busy}>
-              {s.chooseFolder}
-            </button>
-          )}
-          {method?.folder && selected !== currentId && (
-            <button
-              type="button"
-              className="storage-panel__btn"
-              onClick={() => onConnect(method, nameOf(selected))}
-              disabled={busy}
-            >
-              {service ? fill(s.connect) : s.connectNone}
-            </button>
-          )}
-          {service && !method.folder && (
-            <>
-              {service.installUrl && (
+        {selected === 'dropboxLogin' ? (
+          <DropboxDetail status={dropbox} localRoot={localRoot} onStatus={setDropbox} />
+        ) : (
+          <>
+            <p>
+              {selected === 'none' ? s.noneDesc : selected === 'other' ? s.otherDesc : fill(s.cloudDesc)}
+            </p>
+            {service && !method.folder && <p>{fill(s.notFoundHint)}</p>}
+            {method?.folder && selected !== currentId && (
+              <p>
+                {s.folder}: <code>{method.folder}</code>
+              </p>
+            )}
+            <div className="share-methods__actions">
+              {selected === 'other' && (
+                <button type="button" className="storage-panel__btn" onClick={onChooseFolder} disabled={busy}>
+                  {s.chooseFolder}
+                </button>
+              )}
+              {method?.folder && selected !== currentId && (
                 <button
                   type="button"
                   className="storage-panel__btn"
-                  onClick={() => void window.api.shell.openExternal(service.installUrl!)}
+                  onClick={() => {
+                    // 保存先は同じなので、フォルダの切り替えではなく接続の解除だけを行う
+                    if (selected === 'none' && dropbox.account) {
+                      if (window.confirm(dropboxText.disconnectConfirm)) void window.api.dropbox.disconnect();
+                    } else {
+                      onConnect(method, nameOf(selected));
+                    }
+                  }}
+                  disabled={busy}
                 >
-                  {fill(s.install)}
+                  {service ? fill(s.connect) : s.connectNone}
                 </button>
               )}
-              <button type="button" className="storage-panel__btn storage-panel__btn--ghost" onClick={refresh}>
-                {s.recheck}
-              </button>
-            </>
-          )}
-        </div>
+              {service && !method.folder && (
+                <>
+                  {service.installUrl && (
+                    <button
+                      type="button"
+                      className="storage-panel__btn"
+                      onClick={() => void window.api.shell.openExternal(service.installUrl!)}
+                    >
+                      {fill(s.install)}
+                    </button>
+                  )}
+                  <button type="button" className="storage-panel__btn storage-panel__btn--ghost" onClick={refresh}>
+                    {s.recheck}
+                  </button>
+                </>
+              )}
+            </div>
 
-        {service && (
-          <>
-            <h5>{s.ownTitle}</h5>
-            <ol>
-              {s.ownSteps.map((step) => (
-                <li key={step}>{fill(step)}</li>
-              ))}
-            </ol>
-          </>
-        )}
-        {selected === 'dropbox' && (
-          <>
-            <h5>{s.othersTitle}</h5>
-            <ol>
-              {s.othersSteps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          </>
-        )}
-        {service && (
-          <>
-            <h5>{s.notesTitle}</h5>
-            <ul>
-              {s.notes.map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ul>
+            {service && (
+              <>
+                <h5>{s.ownTitle}</h5>
+                <ol>
+                  {s.ownSteps.map((step) => (
+                    <li key={step}>{fill(step)}</li>
+                  ))}
+                </ol>
+              </>
+            )}
+            {selected === 'dropbox' && (
+              <>
+                <h5>{s.othersTitle}</h5>
+                <ol>
+                  {s.othersSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </>
+            )}
+            {service && (
+              <>
+                <h5>{s.notesTitle}</h5>
+                <ul>
+                  {s.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </>
         )}
       </div>

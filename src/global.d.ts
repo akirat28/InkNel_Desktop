@@ -487,6 +487,33 @@ export interface PluginsApi {
   }): Promise<{ ok: boolean; skipped?: boolean; error?: string }>;
 }
 
+export interface DropboxStatus {
+  /** この版に App key が組み込まれているか */
+  configured: boolean;
+  /** 接続中のアカウント。未接続なら null */
+  account: string | null;
+  running: boolean;
+  /** 最後に同期できた日時 (epoch ms)。0 は未同期 */
+  lastSync: number;
+  error: string | null;
+  /** Dropbox 側で接続が解除され、ログインし直す必要がある */
+  needsLogin: boolean;
+}
+
+export interface DropboxApi {
+  status(): Promise<DropboxStatus>;
+  /** ブラウザで Dropbox の許可画面を開く */
+  beginLogin(): Promise<void>;
+  /** 許可画面に表示されたコードで接続する */
+  finishLogin(code: string): Promise<void>;
+  /** 接続をやめる。端末と Dropbox のノートはどちらも残る */
+  disconnect(): Promise<void>;
+  sync(): Promise<void>;
+  onStatus(callback: (status: DropboxStatus) => void): () => void;
+  /** Dropbox からノートを取り込んだとき、その id の一覧を受け取る */
+  onPulled(callback: (noteIds: string[]) => void): () => void;
+}
+
 export interface ShareApi {
   /** iCloud / Dropbox / Google Drive のフォルダ検出結果を返す */
   detectProviders(): Promise<ShareProviderInfo[]>;
@@ -550,6 +577,7 @@ export interface InkNelApi {
   ai: AiApi;
   web: WebApi;
   share: ShareApi;
+  dropbox: DropboxApi;
   plugins: PluginsApi;
 }
 

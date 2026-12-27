@@ -124,6 +124,13 @@ import {
 } from './storage/pluginsDir';
 import { createBackup, restoreBackup } from './storage/backup';
 import { mergeNotesDir } from './storage/mergeNotes';
+import {
+  beginDropboxLogin,
+  disconnectDropbox,
+  finishDropboxLogin,
+  getDropboxStatus,
+  runDropboxSync,
+} from './sync/dropbox';
 import { countSharedNotes, listShareMethods, prepareShareFolder } from './sync/shareFolder';
 
 /** 画像 1 枚あたりの最大サイズ (バイト) */
@@ -2163,6 +2170,8 @@ export function registerIpc(): void {
       if (!existsSync(target) || !statSync(target).isDirectory()) {
         throw new Error('targetRoot is not an existing directory');
       }
+      // Dropbox 同期の対象は既定の保存先だけなので、保存先を変える前に接続をやめる
+      await disconnectDropbox();
       try {
         const db = initDb();
         const tx = db.transaction(() => {
@@ -2211,6 +2220,8 @@ export function registerIpc(): void {
       if (!existsSync(target) || !statSync(target).isDirectory()) {
         throw new Error('targetRoot is not an existing directory');
       }
+      // Dropbox 同期の対象は既定の保存先だけなので、保存先を変える前に接続をやめる
+      await disconnectDropbox();
       const source = getStorageRoot();
       if (source === target) {
         // 同一なら設定だけ書き換えて返す (差分なし)
@@ -3128,6 +3139,12 @@ export function registerIpc(): void {
   ipcMain.handle('share:detect-providers', () => {
     return detectProviders();
   });
+
+  ipcMain.handle('dropbox:status', () => getDropboxStatus());
+  ipcMain.handle('dropbox:begin-login', () => beginDropboxLogin());
+  ipcMain.handle('dropbox:finish-login', (_e, code: string) => finishDropboxLogin(code));
+  ipcMain.handle('dropbox:disconnect', () => disconnectDropbox());
+  ipcMain.handle('dropbox:sync', () => runDropboxSync());
 
   ipcMain.handle('share:list-methods', () => listShareMethods());
   ipcMain.handle('share:count-notes', (_e, id: ShareProvider) => countSharedNotes(id));
