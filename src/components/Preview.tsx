@@ -6,6 +6,7 @@ import {
   highlightCode,
   resolveHighlightLangId,
 } from '../utils/highlight';
+import { themeAttributes, type Theme } from '../settings';
 import { colorSpanPlugin } from '../utils/colorSpan';
 import { getEnabledPlugins } from '../plugins/registry';
 import { subscribeRuntimePlugins } from '../plugins/runtimeLoader';
@@ -27,7 +28,7 @@ interface Props {
   /** 有効化されているプラグイン ID の一覧（registry にあるもののみ実行される） */
   enabledPlugins?: string[];
   /** プラグインに渡す UI テーマ（テーマ追従するプラグイン用） */
-  theme?: 'dark' | 'light';
+  theme?: Theme;
   /**
    * プレビュー上の操作で本文を更新した時に呼ばれる（タスクリストのチェック切替）。
    * 渡されない場合はチェックボックスは表示されるがクリックしても変化しない。
@@ -537,7 +538,7 @@ export default function Preview({
   // 各プラグインの resetInPreview → renderInPreview を順に呼ぶ。
   // テーマや本文 (html) が変わったタイミングで再実行する。
   const previewRef = useRef<HTMLDivElement | null>(null);
-  const pluginTheme: 'dark' | 'light' = theme === 'light' ? 'light' : 'dark';
+  const pluginTheme: 'dark' | 'light' = themeAttributes(theme ?? 'dark')['data-theme'];
   // プラグインが本文を編集する用 (例: マインドマップ) に getBody/setBody を渡す。
   // ref 経由で最新値を返し、毎回新しい関数参照にしない (useEffect の依存安定化)。
   const valueRef = useRef(value);

@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { applyTheme, isTheme } from './settings';
 import './styles/global.css';
 
 // ===== React マウント前にテーマ属性を確定 =====
@@ -13,9 +14,7 @@ import './styles/global.css';
 // 値は App.tsx 側でテーマ変更のたびに更新される。
 try {
   const cached = localStorage.getItem('inknel.theme');
-  if (cached === 'dark' || cached === 'light') {
-    document.documentElement.dataset.theme = cached;
-  }
+  if (isTheme(cached)) applyTheme(cached);
 } catch {
   // localStorage が無効な環境では何もしない（ダーク既定で続行）
 }

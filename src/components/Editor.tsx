@@ -89,7 +89,7 @@ export type MacroAction =
   | { kind: 'key'; key: MacroKey }
   | { kind: 'text'; text: string };
 
-/** テーマ名 → CodeMirror のテーマ extension。light は extension なし（デフォルト白）。 */
+/** テーマ名 → CodeMirror のテーマ extension。light / beige は extension なし（地色は CSS 変数）。 */
 function themeExtension(theme: Theme): Extension {
   return theme === 'dark' ? oneDark : [];
 }

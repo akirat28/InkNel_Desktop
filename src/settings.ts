@@ -8,7 +8,30 @@ import {
   SUPPORTED_HIGHLIGHT_LANGS,
 } from './utils/highlight';
 
-export type Theme = 'dark' | 'light';
+export const THEMES = ['dark', 'light', 'beige'] as const;
+export type Theme = (typeof THEMES)[number];
+
+export function isTheme(v: unknown): v is Theme {
+  return THEMES.includes(v as Theme);
+}
+
+/**
+ * テーマを表す data 属性。ベージュはライトの配色違いとして扱い、data-theme は 'light' のままにする
+ * (ライト用の CSS と、data-theme を見ているプラグインがそのまま効く)。
+ */
+export function themeAttributes(theme: Theme): {
+  'data-theme': 'dark' | 'light';
+  'data-palette': Theme;
+} {
+  return { 'data-theme': theme === 'dark' ? 'dark' : 'light', 'data-palette': theme };
+}
+
+/** テーマを <html> に反映する */
+export function applyTheme(theme: Theme): void {
+  for (const [name, value] of Object.entries(themeAttributes(theme))) {
+    document.documentElement.setAttribute(name, value);
+  }
+}
 /** UI 表示言語の設定値。`auto` は OS 言語に追随 */
 export type Language = 'auto' | 'ja' | 'en';
 export type SearchHistoryMode = 'reset' | 'persist';
@@ -738,8 +761,7 @@ function parseHistoryTurns(v: string | undefined, fallback: number): number {
 }
 
 function parseTheme(v: string | undefined, fallback: Theme): Theme {
-  if (v === 'dark' || v === 'light') return v;
-  return fallback;
+  return isTheme(v) ? v : fallback;
 }
 
 function parseLanguage(v: string | undefined, fallback: Language): Language {

@@ -231,9 +231,10 @@ const ja: Locale = {
       subHistory: '検索と履歴',
       theme: 'テーマ',
       themeDesc:
-        'UI 全体の配色を切り替えます。ダーク（黒背景）またはライト（白背景）から選択できます。',
+        'UI 全体の配色を切り替えます。',
       themeDark: 'ダーク',
       themeLight: 'ライト',
+      themeBeige: 'ベージュ',
       language: '言語',
       languageDesc:
         'アプリの表示言語を選択します。「システムに合わせる」は OS の言語設定に従います（対応外の言語は英語）。',

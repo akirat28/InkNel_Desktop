@@ -18,6 +18,8 @@ import {
   type SearchHistoryLimit,
   type SearchHistoryMode,
   type SidebarItemVisibility,
+  THEMES,
+  themeAttributes,
   type Theme,
 } from '../settings';
 import { SUPPORTED_HIGHLIGHT_LANGS } from '../utils/highlight';
@@ -935,15 +937,12 @@ function GeneralPanel({ settings, onChange }: PanelProps) {
         {t.settings.general.subAppearance}
       </h4>
 
-      <div className="prefs__field">
+      <div className="prefs__field prefs__field--stacked">
         <div className="prefs__field-main">
-          <label className="prefs__field-label">{t.settings.general.theme}</label>
+          <span className="prefs__field-label">{t.settings.general.theme}</span>
           <p className="prefs__field-desc">{t.settings.general.themeDesc}</p>
         </div>
-        <ThemeSegment
-          value={settings.theme}
-          onChange={(v) => onChange('theme', v)}
-        />
+        <ThemePicker value={settings.theme} onChange={(v) => onChange('theme', v)} />
       </div>
 
       <div className="prefs__field">
@@ -5061,40 +5060,46 @@ function FileGlyphIcon() {
   );
 }
 
-// ----- テーマ選択（セグメント） -----
+// ----- テーマ選択（画面イメージ付きラジオボタン） -----
 
-interface ThemeSegmentProps {
-  value: Theme;
-  onChange: (next: Theme) => void;
-}
-
-function ThemeSegment({ value, onChange }: ThemeSegmentProps) {
+function ThemePicker({ value, onChange }: { value: Theme; onChange: (next: Theme) => void }) {
+  const g = useT().settings.general;
+  const labels: Record<Theme, string> = { dark: g.themeDark, light: g.themeLight, beige: g.themeBeige };
   return (
-    <div
-      className="theme-seg"
-      role="radiogroup"
-      aria-label="テーマ"
-    >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={value === 'dark'}
-        className={`theme-seg__btn ${value === 'dark' ? 'is-active' : ''}`}
-        onClick={() => onChange('dark')}
-      >
-        <span className="theme-seg__swatch theme-seg__swatch--dark" />
-        ダーク
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={value === 'light'}
-        className={`theme-seg__btn ${value === 'light' ? 'is-active' : ''}`}
-        onClick={() => onChange('light')}
-      >
-        <span className="theme-seg__swatch theme-seg__swatch--light" />
-        ライト
-      </button>
+    <div className="theme-picker" role="radiogroup" aria-label={g.theme}>
+      {THEMES.map((theme) => (
+        <label key={theme} className={`theme-picker__item ${value === theme ? 'is-selected' : ''}`}>
+          {/* 属性を付けた要素の中では、そのテーマの配色 (CSS 変数) になる */}
+          <span className="theme-picker__screen" aria-hidden="true" {...themeAttributes(theme)}>
+            <span className="theme-picker__rail" />
+            <span className="theme-picker__side">
+              <i />
+              <i className="is-active" />
+              <i />
+              <i />
+            </span>
+            <span className="theme-picker__note">
+              <b />
+              <i />
+              <i />
+              <i className="is-link" />
+              <span className="theme-picker__code">
+                <i />
+              </span>
+            </span>
+          </span>
+          <span className="theme-picker__label">
+            <input
+              type="radio"
+              name="theme"
+              value={theme}
+              checked={value === theme}
+              onChange={() => onChange(theme)}
+            />
+            {labels[theme]}
+          </span>
+        </label>
+      ))}
     </div>
   );
 }

@@ -38,10 +38,12 @@ import MacroKeysDialog from './components/MacroKeysDialog';
 import SavedMacroDialog from './components/SavedMacroDialog';
 import logoUrl from './assets/logo.png';
 import {
+  applyTheme,
   DEFAULT_SETTINGS,
   FONT_FAMILY_OPTIONS,
   FONT_SIZE_OPTIONS,
   getActiveAiSettings,
+  isTheme,
   parseSettings,
   reuseUnchangedSettings,
   settingToRecord,
@@ -279,7 +281,7 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => {
     try {
       const cached = localStorage.getItem('inknel.theme');
-      if (cached === 'dark' || cached === 'light') {
+      if (isTheme(cached)) {
         return { ...DEFAULT_SETTINGS, theme: cached };
       }
     } catch {
@@ -324,7 +326,7 @@ export default function App() {
   // テーマを document.documentElement に反映 +
   // 次回起動時の初期フラッシュ防止用に localStorage へミラー（main.tsx 参照）
   useEffect(() => {
-    document.documentElement.dataset.theme = settings.theme;
+    applyTheme(settings.theme);
     try {
       localStorage.setItem('inknel.theme', settings.theme);
     } catch {

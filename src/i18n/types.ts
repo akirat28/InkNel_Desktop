@@ -256,6 +256,7 @@ export interface Locale {
       themeDesc: string;
       themeDark: string;
       themeLight: string;
+      themeBeige: string;
       language: string;
       languageDesc: string;
       languageAuto: string;

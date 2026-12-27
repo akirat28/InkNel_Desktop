@@ -584,9 +584,13 @@ function savePreferencesBounds(win: BrowserWindow): void {
  */
 function getInitialBackgroundColor(role: 'main' | 'elevated'): string {
   const raw = getAllSettings()['appearance.theme'];
-  const isLight = raw === 'light'; // 'dark' / undefined / 不正値はすべて dark 既定
-  if (role === 'elevated') return isLight ? '#f3f3f3' : '#252526';
-  return isLight ? '#ffffff' : '#1e1e1e';
+  const colors = {
+    dark: { main: '#1e1e1e', elevated: '#252526' },
+    light: { main: '#ffffff', elevated: '#f3f3f3' },
+    beige: { main: '#faf4e6', elevated: '#f1e8d5' },
+  };
+  // 'dark' / undefined / 不正値はすべて dark 既定
+  return colors[raw === 'light' || raw === 'beige' ? raw : 'dark'][role];
 }
 
 function openPreferencesWindow(): void {

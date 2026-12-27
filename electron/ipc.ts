@@ -141,19 +141,21 @@ const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024; // 100 MB
 const MAX_AI_INPUT_CHARS = 160_000;
 
 /**
- * アプリの theme 設定 ('dark' | 'light' | その他) を Electron の
+ * アプリの theme 設定 ('dark' | 'light' | 'beige' | その他) を Electron の
  * nativeTheme.themeSource に反映する。これにより OS ネイティブメニュー
  * (`Menu.popup()` 系のコンテキストメニュー / ケバブメニュー) が
  * アプリのテーマと同じ配色で表示される。
  *
  * 値:
- *   - 'light'  → ライト固定 (システムが Dark でもメニューはライト)
+ *   - 'light' / 'beige' → ライト固定 (システムが Dark でもメニューはライト)
  *   - 'dark'   → ダーク固定
  *   - その他   → 'system' (OS 設定に追従)
  */
 function applyNativeTheme(theme: string): void {
-  if (theme === 'light' || theme === 'dark') {
-    nativeTheme.themeSource = theme;
+  if (theme === 'light' || theme === 'beige') {
+    nativeTheme.themeSource = 'light';
+  } else if (theme === 'dark') {
+    nativeTheme.themeSource = 'dark';
   } else {
     nativeTheme.themeSource = 'system';
   }

@@ -41,6 +41,7 @@ describe('parseSettings', () => {
       'template.folder': 'my-template',
     });
     expect(parsed.theme).toBe('light');
+    expect(parseSettings({ 'appearance.theme': 'beige' }).theme).toBe('beige');
     expect(parsed.fontFamily).toBe('serif');
     expect(parsed.fontSize).toBe(18);
     expect(parsed.showInsertButtons).toBe(false);

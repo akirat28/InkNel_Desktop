@@ -231,9 +231,10 @@ const en: Locale = {
       subHistory: 'Search & history',
       theme: 'Theme',
       themeDesc:
-        'Switch the overall color theme. Choose Dark (black background) or Light (white background).',
+        'Switch the overall color theme.',
       themeDark: 'Dark',
       themeLight: 'Light',
+      themeBeige: 'Beige',
       language: 'Language',
       languageDesc:
         'Choose the display language. "System default" follows your OS setting (unsupported languages fall back to English).',
