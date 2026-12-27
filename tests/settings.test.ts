@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import {
   parseSettings,
+  reuseUnchangedSettings,
   settingToRecord,
   DEFAULT_SETTINGS,
   isValidProtectionPassword,
@@ -102,5 +103,22 @@ describe('isValidProtectionPassword', () => {
     ['1a2b', false],
   ])('"%s" → %s', (input, expected) => {
     expect(isValidProtectionPassword(input)).toBe(expected);
+  });
+});
+
+describe('reuseUnchangedSettings', () => {
+  const raw = { 'plugin.enabled': '["schedule"]', 'appearance.theme': 'dark' };
+
+  test('内容が同じなら以前の設定をそのまま返す', () => {
+    const prev = parseSettings(raw);
+    expect(reuseUnchangedSettings(prev, parseSettings(raw))).toBe(prev);
+  });
+
+  test('変わった項目だけを差し替え、残りは以前の参照を保つ', () => {
+    const prev = parseSettings(raw);
+    const next = reuseUnchangedSettings(prev, parseSettings({ ...raw, 'plugin.enabled': '["schedule","math"]' }));
+    expect(next.enabledPlugins).toEqual(['schedule', 'math']);
+    expect(next.enabledHighlightLangs).toBe(prev.enabledHighlightLangs);
+    expect(next.aiProviderSettings).toBe(prev.aiProviderSettings);
   });
 });

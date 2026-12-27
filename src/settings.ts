@@ -387,6 +387,23 @@ export const DEFAULT_SETTINGS: AppSettings = {
   calendarPlugin: DEFAULT_CALENDAR_PLUGIN_SETTINGS,
 };
 
+/**
+ * 読み直した設定のうち、内容が同じ項目は以前の参照を引き継ぐ (全項目が同じなら prev を返す)。
+ * parseSettings は配列やオブジェクトを毎回作り直すため、そのまま state に入れると、タブ状態の
+ * 保存のような無関係な変更でもビューの全ブロックが再生成され、スクロール位置が失われる。
+ */
+export function reuseUnchangedSettings(prev: AppSettings, next: AppSettings): AppSettings {
+  const merged = { ...next } as Record<string, unknown>;
+  const before = prev as unknown as Record<string, unknown>;
+  let changed = false;
+  for (const key of Object.keys(merged)) {
+    if (Object.is(before[key], merged[key])) continue;
+    if (JSON.stringify(before[key]) === JSON.stringify(merged[key])) merged[key] = before[key];
+    else changed = true;
+  }
+  return changed ? (merged as unknown as AppSettings) : prev;
+}
+
 /** SQLite の文字列レコードから AppSettings を組み立てる（未設定キーは既定値）。 */
 export function parseSettings(raw: Record<string, string>): AppSettings {
   return {

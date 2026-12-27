@@ -43,6 +43,7 @@ import {
   FONT_SIZE_OPTIONS,
   getActiveAiSettings,
   parseSettings,
+  reuseUnchangedSettings,
   settingToRecord,
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
@@ -593,7 +594,7 @@ export default function App() {
       void (async () => {
         const rawSettings = await window.api.settings.getAll();
         const parsed = parseSettings(rawSettings);
-        setSettings(parsed);
+        setSettings((prev) => reuseUnchangedSettings(prev, parsed));
         setSidebarWidth(parsed.sidebarWidth);
         setAiChatWidth(parseAiChatWidth(rawSettings[AI_CHAT_WIDTH_SETTING_KEY]));
       })();
