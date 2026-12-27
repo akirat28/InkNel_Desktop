@@ -6728,6 +6728,34 @@ body.is-selection-contained .is-selection-root {
   color: var(--fg-muted);
   font-weight: 600;
 }
+.ai-model-table__sort {
+  position: relative;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.ai-model-table__sort:hover,
+.ai-model-table th[aria-sort] .ai-model-table__sort {
+  color: var(--fg);
+}
+.ai-model-table__sort:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+/* 並べ替えで列幅が変わらないよう、矢印は見出しの下に重ねる */
+.ai-model-table__arrow {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translate(-50%, -3px);
+  font-size: 7px;
+  line-height: 1;
+  color: var(--accent);
+}
 .ai-model-table tbody tr:last-child > * {
   border-bottom: none;
 }

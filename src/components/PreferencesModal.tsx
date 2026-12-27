@@ -21,7 +21,16 @@ import {
   type Theme,
 } from '../settings';
 import { SUPPORTED_HIGHLIGHT_LANGS } from '../utils/highlight';
-import { AI_MODEL_OPTIONS, AI_MODEL_SPECS, getAiModelPrice, resolveAiModel } from '../utils/aiModels';
+import {
+  AI_MODEL_OPTIONS,
+  AI_MODEL_SPECS,
+  getAiModelPrice,
+  nextAiModelSort,
+  resolveAiModel,
+  sortAiModels,
+  type AiModelSort,
+  type AiModelSortKey,
+} from '../utils/aiModels';
 import { LANGUAGE_OPTIONS, useT } from '../i18n';
 import { listPlugins } from '../plugins/registry';
 import {
@@ -202,20 +211,45 @@ function formatUsd(value: number): string {
 /** モデルごとの性能と料金の比較表。仕様データがないプロバイダでは表示しない。 */
 function AiModelSpecTable({ models, selected }: { models: readonly string[]; selected: string }) {
   const t = useT().settings.ai;
-  const rows = models.filter((id) => AI_MODEL_SPECS[id]);
+  const [sort, setSort] = useState<AiModelSort | null>(null);
+  const rows = sortAiModels(models.filter((id) => AI_MODEL_SPECS[id]), sort);
   if (rows.length === 0) return null;
+  const columns: Array<{ key: AiModelSortKey; label: string; isNum?: boolean }> = [
+    { key: 'model', label: t.modelTableModel },
+    { key: 'trait', label: t.modelTableTrait },
+    { key: 'context', label: t.modelTableContext, isNum: true },
+    { key: 'maxOutput', label: t.modelTableMaxOutput, isNum: true },
+    { key: 'input', label: t.modelTableInput, isNum: true },
+    { key: 'output', label: t.modelTableOutput, isNum: true },
+  ];
   return (
     <div className="ai-model-table">
       <div className="ai-model-table__scroll">
         <table aria-label={t.modelTableLabel}>
           <thead>
             <tr>
-              <th scope="col">{t.modelTableModel}</th>
-              <th scope="col">{t.modelTableTrait}</th>
-              <th scope="col" className="is-num">{t.modelTableContext}</th>
-              <th scope="col" className="is-num">{t.modelTableMaxOutput}</th>
-              <th scope="col" className="is-num">{t.modelTableInput}</th>
-              <th scope="col" className="is-num">{t.modelTableOutput}</th>
+              {columns.map(({ key, label, isNum }) => {
+                const dir = sort?.key === key ? sort.dir : null;
+                return (
+                  <th
+                    key={key}
+                    scope="col"
+                    className={isNum ? 'is-num' : undefined}
+                    aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                  >
+                    <button
+                      type="button"
+                      className="ai-model-table__sort"
+                      onClick={() => setSort((prev) => nextAiModelSort(prev, key))}
+                    >
+                      {label}
+                      <span className="ai-model-table__arrow" aria-hidden="true">
+                        {dir === 'asc' ? '▲' : dir === 'desc' ? '▼' : ''}
+                      </span>
+                    </button>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>

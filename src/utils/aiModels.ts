@@ -140,6 +140,51 @@ export function getAiModelPrice(
   return spec.promo && now <= new Date(`${spec.promo.until}T23:59:59.999`) ? spec.promo : spec;
 }
 
+export type AiModelSortKey = 'model' | 'trait' | 'context' | 'maxOutput' | 'input' | 'output';
+export interface AiModelSort {
+  key: AiModelSortKey;
+  dir: 'asc' | 'desc';
+}
+
+const TRAIT_RANK: Record<AiModelTrait, number> = {
+  economy: 0,
+  fast: 1,
+  balanced: 2,
+  advanced: 3,
+  top: 4,
+};
+
+/** 見出しクリック時の次の並び順。性能は高い順、名前と料金は昇順から始め、逆順 → 標準順 (null) と切り替える。 */
+export function nextAiModelSort(current: AiModelSort | null, key: AiModelSortKey): AiModelSort | null {
+  const first = key === 'trait' || key === 'context' || key === 'maxOutput' ? 'desc' : 'asc';
+  if (current?.key !== key) return { key, dir: first };
+  return current.dir === first ? { key, dir: first === 'asc' ? 'desc' : 'asc' } : null;
+}
+
+/** 仕様表の並べ替え。同じ値どうしは元の順を保つ。料金は now 時点の適用料金で比べる。 */
+export function sortAiModels(
+  ids: readonly string[],
+  sort: AiModelSort | null,
+  now: Date = new Date(),
+): string[] {
+  if (!sort) return [...ids];
+  const { key, dir } = sort;
+  const value = (id: string): number => {
+    const spec = AI_MODEL_SPECS[id];
+    if (key === 'trait') return TRAIT_RANK[spec.trait];
+    if (key === 'context') return spec.contextK;
+    if (key === 'maxOutput') return spec.maxOutputK;
+    const price = getAiModelPrice(spec, now);
+    return key === 'input' ? price.inputUsd : price.outputUsd;
+  };
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...ids].sort(
+    (a, b) =>
+      sign *
+      (key === 'model' ? a.localeCompare(b, 'en', { numeric: true }) : value(a) - value(b)),
+  );
+}
+
 /** 終了済みの旧モデルから移行し、それ以外の保存済みモデルは保持する。 */
 export function resolveAiModel(provider: AiProvider, savedModel: string): string {
   const model = savedModel.trim();

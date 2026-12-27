@@ -3,7 +3,7 @@ import { cleanupAllUserDataDirs, newUserDataDir } from './helpers';
 import { ipcMain } from 'electron';
 import { closeDb } from '../electron/db/index';
 import { registerIpc } from '../electron/ipc';
-import { AI_MODEL_OPTIONS, AI_MODEL_SPECS, getAiModelPrice, resolveAiModel } from '../src/utils/aiModels';
+import { AI_MODEL_OPTIONS, AI_MODEL_SPECS, getAiModelPrice, nextAiModelSort, resolveAiModel, sortAiModels } from '../src/utils/aiModels';
 
 const handlers = new Map<Parameters<typeof ipcMain.handle>[0], Parameters<typeof ipcMain.handle>[1]>();
 
@@ -111,4 +111,31 @@ test('Gemini Flash の割引料金は期限後に通常料金へ戻る', () => {
 
 test('廃止された Gemini 4 Argon は Carbon に置き換える', () => {
   expect(resolveAiModel('gemini', 'gemini-4-argon')).toBe('gemini-4-carbon');
+});
+
+test('仕様表の見出しは初回の向き → 逆順 → 標準順と切り替わる', () => {
+  const asc = nextAiModelSort(null, 'input');
+  expect(asc).toEqual({ key: 'input', dir: 'asc' });
+  const desc = nextAiModelSort(asc, 'input');
+  expect(desc).toEqual({ key: 'input', dir: 'desc' });
+  expect(nextAiModelSort(desc, 'input')).toBeNull();
+  expect(nextAiModelSort(desc, 'trait')).toEqual({ key: 'trait', dir: 'desc' });
+});
+
+test('仕様表は数値・性能順で並び、同じ値は元の順を保つ', () => {
+  const ids = ['gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.3-astra', 'gpt-6-luna', 'gpt-6.1-sol'];
+  expect(sortAiModels(ids, null)).toEqual(ids);
+  expect(sortAiModels(ids, { key: 'input', dir: 'asc' }))
+    .toEqual(['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6.3-astra', 'gpt-6-astra']);
+  expect(sortAiModels(ids, { key: 'input', dir: 'desc' }))
+    .toEqual(['gpt-6-astra', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-luna']);
+  expect(sortAiModels(ids, { key: 'trait', dir: 'desc' }))
+    .toEqual(['gpt-6.3-astra', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-luna']);
+});
+
+test('料金の並べ替えには割引期間を反映する', () => {
+  const ids = ['gemini-helium', 'gemini-3.8-flash'];
+  const sort = { key: 'input', dir: 'asc' } as const;
+  expect(sortAiModels(ids, sort, new Date(2026, 11, 31))).toEqual(['gemini-3.8-flash', 'gemini-helium']);
+  expect(sortAiModels(ids, sort, new Date(2027, 0, 1))).toEqual(ids);
 });
