@@ -461,17 +461,21 @@ function ensureStyle() {
 /* 右下のサイズ変更つまみ (マウス / タッチ両対応) */
 .schedule-form-resize { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; opacity: 0.6; background: linear-gradient(135deg, transparent 0 45%, var(--fg-muted, #888) 45% 52%, transparent 52% 64%, var(--fg-muted, #888) 64% 71%, transparent 71% 83%, var(--fg-muted, #888) 83% 90%, transparent 90%); }
 .schedule-form-resize:hover, .schedule-form-resize.is-active { opacity: 1; }
-.schedule-form h4 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--fg, #eee); }
+.schedule-form h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--fg, #eee); }
 .schedule-form-row { display: grid; grid-template-columns: clamp(52px, 22%, 80px) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; align-items: center; }
-.schedule-form-row label, .schedule-form-label { font-size: 12px; color: var(--fg-muted, #aaa); }
+.schedule-form-row label { font-size: 12px; color: var(--fg-muted, #aaa); }
 .schedule-form-row input, .schedule-form-row textarea { width: 100%; min-width: 0; padding: 6px 8px; background: var(--bg, #1e1e1e); color: var(--fg, #eee); border: 1px solid var(--border, #555); border-radius: 4px; font-family: inherit; font-size: 12px; outline: none; box-sizing: border-box; }
 .schedule-form-row input { height: 28px; padding: 0 8px; }
 .schedule-form-row textarea { min-height: 56px; line-height: 1.4; }
 .schedule-form-row input:focus, .schedule-form-row textarea:focus { border-color: var(--accent, #569cd6); }
 .schedule-form-row--align-start { align-items: start; }
 .schedule-form-row--align-start label { padding-top: 4px; }
-.schedule-form-completed { justify-self: start; min-height: 28px; padding: 0 10px; border: 1px solid var(--border, #555); border-radius: 4px; background: var(--bg, #1e1e1e); color: var(--fg, #eee); font: inherit; font-size: 12px; cursor: pointer; }
-.schedule-form-completed[aria-pressed="true"] { border-color: var(--accent, #569cd6); background: var(--accent-soft, rgba(86,156,214,0.18)); }
+.schedule-form-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.schedule-form-completed { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 28px; padding: 0 12px; border: 1px solid var(--border, #555); border-radius: 999px; background: var(--bg, #1e1e1e); color: var(--fg-muted, #aaa); font: inherit; font-size: 12px; cursor: pointer; }
+.schedule-form-completed::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #95a5a6; }
+.schedule-form-completed:hover { border-color: var(--fg-muted, #aaa); }
+.schedule-form-completed[aria-pressed="true"] { border-color: #e74c3c; color: var(--fg, #eee); font-weight: 600; }
+.schedule-form-completed[aria-pressed="true"]::before { background: #e74c3c; }
 .schedule-time-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* カラーパレット (8 色プリセット) */
 .schedule-color-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -1157,26 +1161,24 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     colorRow.append(colorLabel, colorWrap);
     syncActive();
 
-    const completedRow = document.createElement('div');
-    completedRow.className = 'schedule-form-row';
-    const completedLabel = document.createElement('span');
-    completedLabel.className = 'schedule-form-label';
-    completedLabel.textContent = '状態';
+    // 完了状態の切り替え (モーダルの右上)
     const completedBtn = document.createElement('button');
     completedBtn.type = 'button';
     completedBtn.className = 'schedule-form-completed';
-    completedBtn.setAttribute('aria-label', '完了');
+    completedBtn.setAttribute('aria-label', '完了済み');
     let completed = initial.completed === true;
     const updateCompleted = () => {
       completedBtn.setAttribute('aria-pressed', String(completed));
-      completedBtn.textContent = completed ? '完了' : '未完了';
+      completedBtn.textContent = completed ? '完了済み' : '未完了';
     };
     completedBtn.addEventListener('click', () => {
       completed = !completed;
       updateCompleted();
     });
     updateCompleted();
-    completedRow.append(completedLabel, completedBtn);
+    const head = document.createElement('div');
+    head.className = 'schedule-form-head';
+    head.append(heading, completedBtn);
 
     // コメント (タイムライン上には表示しない、フォームでのみ編集)
     const commentRow = document.createElement('div');
@@ -1238,7 +1240,7 @@ function renderScheduleBlock(blockEl, blockIndex, ctx, rootEl) {
     sizeGrip.className = 'schedule-form-resize';
     sizeGrip.title = 'ドラッグでサイズを変更';
 
-    content.append(heading, timeRow, titleRow, locRow, colorRow, completedRow, commentRow, actions);
+    content.append(head, timeRow, titleRow, locRow, colorRow, commentRow, actions);
     form.append(content, sizeGrip);
     overlay.append(form);
     // スケジュール枠ではなく画面全体に重ねる (枠が小さい横表示でも窮屈にならない)。
