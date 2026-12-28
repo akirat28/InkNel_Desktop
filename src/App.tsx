@@ -19,6 +19,8 @@ import Editor, {
 } from './components/Editor';
 import EditorToolbar from './components/EditorToolbar';
 import Preview from './components/Preview';
+import LinkChainPanel from './components/LinkChainPanel';
+import { notesReadByAi } from './utils/linkGraph';
 import Sidebar, {
   type SidebarMode,
   type SidebarHandle,
@@ -2662,6 +2664,27 @@ export default function App() {
     [activeNoteMeta, notesById],
   );
 
+  const aiLinkedNotes = useMemo(
+    () =>
+      activeId
+        ? [...notesReadByAi(notes, activeId)].map(([id, from]) => ({
+            id,
+            title: notesById.get(id)!.title,
+            linkedFrom: from === activeId ? undefined : notesById.get(from)!.title,
+          }))
+        : [],
+    [notes, notesById, activeId],
+  );
+  // 連携元しか無いノートでも連携チェーンを開けるようにする
+  const hasLinks = useMemo(
+    () => linkedNotes.length > 0 || (activeId !== null && notes.some((n) => n.id !== activeId && n.linkedNoteIds.includes(activeId))),
+    [linkedNotes, notes, activeId],
+  );
+  // 開いたノートの ID を持つことで、別のノートへ移ると自動的に閉じる
+  const [linkChainNoteId, setLinkChainNoteId] = useState<string | null>(null);
+  const linkChainOpen = hasLinks && linkChainNoteId !== null && linkChainNoteId === activeId;
+  useEffect(() => setLinkChainNoteId(null), [activeId]);
+
   const handleAddLinkedNote = useCallback(
     async (linkedNoteId: string) => {
       if (!activeId || activeId === linkedNoteId) return;
@@ -3537,10 +3560,27 @@ export default function App() {
                         )}
                       />
                     )}
+                    {linkChainOpen && activeId && (
+                      <LinkChainPanel
+                        notes={notes}
+                        activeId={activeId}
+                        onSelect={(id) => void selectNote(id)}
+                        onClose={() => setLinkChainNoteId(null)}
+                      />
+                    )}
                   </div>
-                  {linkedNotes.length > 0 && (
+                  {hasLinks && (
                     <div className="note-links-bar" aria-label="連携ノート">
                       <span className="note-links-bar__label">連携：</span>
+                      <button
+                        type="button"
+                        className={`note-links-bar__chain${linkChainOpen ? ' is-active' : ''}`}
+                        aria-pressed={linkChainOpen}
+                        title={locale.linkChain.buttonTitle}
+                        onClick={() => setLinkChainNoteId(linkChainOpen ? null : activeId)}
+                      >
+                        {locale.linkChain.title}
+                      </button>
                       <div className="note-links-bar__badges">
                         {linkedNotes.map((note) => (
                           <span
@@ -3617,7 +3657,7 @@ export default function App() {
               noteTitle={activeNoteMeta?.title ?? ''}
               noteBody={body}
               activeId={activeId}
-              linkedNotes={linkedNotes}
+              linkedNotes={aiLinkedNotes}
               width={aiChatWidth}
               collapsed={!aiChatOpen}
               resizing={aiChatResizing}

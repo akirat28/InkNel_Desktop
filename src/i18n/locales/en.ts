@@ -139,6 +139,16 @@ const en: Locale = {
     remove: 'Remove tag',
     ariaLabel: 'Note tags',
   },
+  linkChain: {
+    title: 'Link chain',
+    buttonTitle: 'Show how notes are linked',
+    current: 'This note',
+    read: 'Read by AI (up to 2 links away)',
+    other: 'Not read by AI',
+    hint: 'Arrows point from the linking note to the linked note. Click a title to open it.',
+    untitled: 'Untitled',
+    close: 'Close',
+  },
   previewEditing: {
     loading: 'Preparing view…',
     openLink: 'Open link',

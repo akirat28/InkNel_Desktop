@@ -139,6 +139,16 @@ const ja: Locale = {
     remove: 'タグを削除',
     ariaLabel: 'ノートのタグ',
   },
+  linkChain: {
+    title: '連携チェーン',
+    buttonTitle: 'ノート同士の連携を図で表示',
+    current: '今のノート',
+    read: 'AI が読むノート（連携先の 2 つ先まで）',
+    other: 'AI は読まないノート',
+    hint: '矢印は「連携元 → 連携先」の向きです。タイトルを押すとそのノートを開きます。',
+    untitled: '無題',
+    close: '閉じる',
+  },
   previewEditing: {
     loading: 'ビューを準備中…',
     openLink: 'リンクを開く',

@@ -3946,6 +3946,7 @@ body.is-selection-contained .is-selection-root {
 }
 
 .note__body {
+  position: relative; /* 連携チェーンの図を本文に重ねる基準 */
   flex: 1;
   display: flex;
   overflow: hidden;
@@ -4113,6 +4114,199 @@ body.is-selection-contained .is-selection-root {
 .note-links-bar__remove:hover {
   background: var(--hover-strong);
   opacity: 1;
+}
+
+.note-links-bar__chain {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.note-links-bar__chain:hover {
+  background: var(--hover-strong);
+}
+
+.note-links-bar__chain.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- 連携チェーン (ノート同士の連携の図) ---------- */
+.link-chain {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  outline: none;
+  user-select: none;
+}
+
+.link-chain__header {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.link-chain__heading {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.link-chain__legend {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  min-width: 0;
+  color: var(--fg-muted);
+}
+
+.link-chain__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.link-chain__key::before {
+  content: '';
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 16px;
+  height: 11px;
+  border: 1px dashed var(--fg-muted);
+  border-radius: 3px;
+}
+
+.link-chain__key.is-active::before {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.link-chain__key.is-read::before {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+
+.link-chain__close {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  border: none;
+  border-radius: 4px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.link-chain__close:hover {
+  background: var(--hover-strong);
+  color: var(--fg);
+}
+
+.link-chain__scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+/* 小さい図は中央に、はみ出す図は端までスクロールできるよう auto 余白で寄せる */
+.link-chain__canvas {
+  position: relative;
+  flex-shrink: 0;
+  margin: auto;
+}
+
+.link-chain__canvas > svg {
+  position: absolute;
+  inset: 0;
+}
+
+.link-chain__edge {
+  fill: none;
+  stroke: var(--fg-muted);
+  stroke-width: 1.3;
+}
+
+.link-chain__edge.is-read {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.link-chain__arrow {
+  fill: var(--fg-muted);
+}
+
+.link-chain__arrow.is-read {
+  fill: var(--accent);
+}
+
+.link-chain__node {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0 10px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  color: var(--fg);
+  border: 1px dashed var(--fg-muted);
+  border-radius: 6px;
+  font: inherit;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.link-chain__node:hover {
+  border-color: var(--accent);
+}
+
+.link-chain__node:focus-visible,
+.link-chain__close:focus-visible,
+.note-links-bar__chain:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.link-chain__node.is-read {
+  /* 半透明の色だけだと背面の線が透けるため、下地を重ねる */
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--bg);
+  border: 1px solid var(--accent);
+}
+
+.link-chain__node.is-active {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.link-chain__hint {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
 }
 
 /* ---------- Markdown Toolbar ---------- */
@@ -9935,6 +10129,7 @@ body.is-selection-contained .is-selection-root {
   .md-toolbar,
   .tag-bar,
   .note-links-bar,
+  .link-chain,
   .sidebar__resizer,
   .modal__backdrop,
   .lightbox,

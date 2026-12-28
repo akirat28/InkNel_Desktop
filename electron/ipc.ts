@@ -213,6 +213,8 @@ interface AiChatInput {
     relatedNotes?: Array<{
       title: string;
       body: string;
+      /** 直接の連携先でない時の、連携元ノートの題名 */
+      linkedFrom?: string;
     }>;
   };
   /**
@@ -590,7 +592,7 @@ function validateAiConnection(input: {
 
 function buildChatSystemPrompt(input: AiChatInput): string {
   const builtin =
-    'あなたはMarkdownノートアプリのAIアシスタントです。ユーザーの質問に日本語で簡潔かつ具体的に答えてください。現在開いているノートを最優先の根拠にし、連携ノートが渡された場合は補完情報として参照してください。矛盾がある場合は現在のノートを優先してください。不明な点は推測しすぎず確認してください。';
+    'あなたはMarkdownノートアプリのAIアシスタントです。ユーザーの質問に日本語で簡潔かつ具体的に答えてください。現在開いているノートを最優先の根拠にし、連携ノートが渡された場合は、連携先のさらに連携先も含めて補完情報として参照してください。矛盾がある場合は現在のノートを優先してください。不明な点は推測しすぎず確認してください。';
   // ----- アクションディレクティブ -----
   // ユーザーが「ノートを作って」「ノートに追記して」のような操作を依頼した場合、
   // 返信の末尾に下記の正確な形式でディレクティブを付加する。
@@ -687,7 +689,8 @@ function buildChatSystemPrompt(input: AiChatInput): string {
     const relatedText = relatedNotes
       .map((note, index) => {
         const noteBody = note.body.slice(0, 40_000);
-        return `\n連携ノート ${index + 1}:\nタイトル: ${note.title || '無題'}\n本文:\n${noteBody}`;
+        const from = note.linkedFrom !== undefined ? `（「${note.linkedFrom || '無題'}」の連携先）` : '';
+        return `\n連携ノート ${index + 1}${from}:\nタイトル: ${note.title || '無題'}\n本文:\n${noteBody}`;
       })
       .join('\n');
     sections.push(`参照可能な連携ノート:${relatedText}`);

@@ -339,6 +339,8 @@ export interface AiChatInput {
     relatedNotes?: Array<{
       title: string;
       body: string;
+      /** 直接の連携先でない時の、連携元ノートの題名 */
+      linkedFrom?: string;
     }>;
   };
   /**

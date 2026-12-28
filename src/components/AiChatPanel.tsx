@@ -22,7 +22,8 @@ interface Props {
   noteBody: string;
   /** 現在開いているノートの ID。未選択時は null。append アクションの宛先 */
   activeId: string | null;
-  linkedNotes: Pick<NoteMeta, 'id' | 'title'>[];
+  /** 本文を AI に渡すノート (近い順)。`linkedFrom` は 2 つ先のノートの連携元の題名 */
+  linkedNotes: { id: string; title: string; linkedFrom?: string }[];
   width: number;
   /**
    * 折りたたみ表示。true のとき width 0 へアニメーションして見えなくする
@@ -620,6 +621,7 @@ export default function AiChatPanel({
         linkedNotes.map(async (note) => ({
           title: note.title || '無題',
           body: await window.api.notes.readBody(note.id),
+          linkedFrom: note.linkedFrom,
         })),
       );
       // ===== ユーザー入力中の URL を実際に取得して AI に渡す =====

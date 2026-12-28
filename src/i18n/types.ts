@@ -160,6 +160,16 @@ export interface Locale {
     ariaLabel: string;
   };
 
+  linkChain: {
+    title: string;
+    buttonTitle: string;
+    current: string;
+    read: string;
+    other: string;
+    hint: string;
+    untitled: string;
+    close: string;
+  };
   previewEditing: {
     loading: string;
     openLink: string;
