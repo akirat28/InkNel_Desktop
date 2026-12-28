@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import type { EditorHandle } from './Editor';
 import TablePicker from './TablePicker';
 import IconPicker from './IconPicker';
@@ -8,7 +8,7 @@ import TemplatePicker from './TemplatePicker';
 import { formatDate } from '../utils/dateFormat';
 import { stripColorSpans } from '../utils/colorSpan';
 import { listPlugins } from '../plugins/registry';
-import { getRuntimePlugins } from '../plugins/runtimeLoader';
+import { getRuntimePlugins, subscribeRuntimePlugins } from '../plugins/runtimeLoader';
 import type { PluginToolbarButton } from '../plugins/types';
 
 interface Props {
@@ -116,7 +116,8 @@ function buildTableMarkdown(rows: number, cols: number): string {
 /**
  * プラグイン由来ツールバーボタンの id → 略号ラベル。
  * アイコンが似ていて判別しづらいので、アイコンの隣に短い識別子を出す。
- * (Mermaid=MMD / Schedule=SCH / Mindmap=MMP。Template=TPL は本体ボタンで別途指定)
+ * (Mermaid=MMD / Schedule=SCH / Mindmap=MMP。Template=TPL は本体ボタンで別途指定。
+ * Kanban=KBN はプラグインの icon 側に含まれるので、ここには追加しない)
  */
 const PLUGIN_TOOLBAR_TAGS: Record<string, string> = {
   'mermaid-insert': 'MMD',
@@ -144,6 +145,9 @@ export default function EditorToolbar({
   // バンドル版 (src/plugins/) + ランタイム版 (DL 版) を id 重複排除しつつ統合し、
   // enabledPlugins に含まれるものだけ toolbarButtons を取り出す。
   // 新規プラグインが toolbarButtons を export すれば自動的にここに出る。
+  // 起動直後や有効化直後はプラグインの読み込みが後から終わるので、登録の変化も購読する。
+  const [runtimeRev, setRuntimeRev] = useState(0);
+  useEffect(() => subscribeRuntimePlugins(() => setRuntimeRev((r) => r + 1)), []);
   const pluginToolbarButtons = useMemo<PluginToolbarButton[]>(() => {
     if (!enabledPlugins || enabledPlugins.length === 0) return [];
     const enabledSet = new Set(enabledPlugins);
@@ -162,7 +166,7 @@ export default function EditorToolbar({
       }
     }
     return out;
-  }, [enabledPlugins]);
+  }, [enabledPlugins, runtimeRev]);
 
   // プラグインの onClick に渡すエディタ操作 API
   const toolbarApi = useMemo(
