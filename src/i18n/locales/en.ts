@@ -190,6 +190,8 @@ const en: Locale = {
       'Edit mode: AI can create / append / rewrite the current note (destructive ops rejected).',
     title: 'AI Chat',
     placeholder: 'Ask AI…',
+    dictate: 'Dictate',
+    dictateTitle: 'Hold to dictate',
     send: 'Send',
     sending: 'Sending',
     stop: 'Stop',

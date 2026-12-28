@@ -2562,6 +2562,15 @@ export function registerIpc(): void {
     },
   );
 
+  // ----- 音声入力 -----
+  // 「編集」メニューの「音声入力を開始」と同じ操作。認識は macOS 側で行われるので、
+  // このアプリがマイクの権限を持つ必要はない。
+  // なお stopDictation: は中身が startDictation: と同じで、確実には止まらない。
+  // 終了は renderer 側で入力欄のフォーカスを外して行う (DictationButton)。
+  ipcMain.handle('shell:start-dictation', (): void => {
+    if (process.platform === 'darwin') Menu.sendActionToFirstResponder('startDictation:');
+  });
+
   // ----- shell（外部URL を既定ブラウザで開く） -----
   ipcMain.handle(
     'shell:open-external',

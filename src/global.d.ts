@@ -100,6 +100,8 @@ export interface AttachmentsApi {
 export interface ShellApi {
   /** 外部 URL を既定ブラウザで開く（http/https のみ） */
   openExternal(url: string): Promise<void>;
+  /** フォーカス中の入力欄への OS の音声入力を開始する (macOS のみ) */
+  startDictation(): Promise<void>;
 }
 
 export interface FilesApi {

@@ -213,6 +213,8 @@ export interface Locale {
     modeEditHint: string; // 編集モード時の hint 表示
     title: string;
     placeholder: string;
+    dictate: string;
+    dictateTitle: string;
     send: string;
     sending: string;
     stop: string;

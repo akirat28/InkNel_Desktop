@@ -10,6 +10,7 @@ import {
   type AppSettings,
 } from '../settings';
 import { useT } from '../i18n';
+import DictationButton from './DictationButton';
 import type { NoteMeta } from '../global';
 import { resolveAiModel } from '../utils/aiModels';
 import { AiMessageBody } from './AiMessageBody';
@@ -363,6 +364,7 @@ export default function AiChatPanel({
   const [savingNote, setSavingNote] = useState(false);
   // メッセージリスト DOM への参照。新着メッセージや AI ストリーミング更新時に
   // 自動で最下部までスクロールするのに使う。
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   // ユーザーが手動でスクロールアップして読み返している間は自動スクロールを抑止する。
   // 初期値 true (=最下部追従モード)。スクロール位置が最下部から 80px 以上離れたら
@@ -1280,39 +1282,43 @@ export default function AiChatPanel({
         >
           <span className="ai-chat__input-resizer-grip" aria-hidden="true" />
         </div>
-        <textarea
-          className="ai-chat__input"
-          value={draft}
-          style={{ height: inputHeight }}
-          placeholder={t.aiChat.placeholder}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            // ユーザーがキー入力で変更したら履歴閲覧モードから抜ける
-            if (historyIndexRef.current !== -1) {
-              historyIndexRef.current = -1;
-              draftBufferRef.current = '';
-            }
-          }}
-          onKeyDown={(e) => {
-            // IME 変換中の Enter は無視（確定キーと衝突しないよう）
-            if (e.nativeEvent.isComposing || e.key === 'Process') return;
-            // ↑↓ で過去入力ナビゲーション（1 行目で ↑、最終行で ↓ のみ反応）
-            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-              if (handleArrowHistory(e)) return;
-            }
-            // Enter のみ → 送信。Shift+Enter は通常の改行（preventDefault しない）
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void handleSubmit();
-              return;
-            }
-            // Escape → 進行中の AI 処理を中断
-            if (e.key === 'Escape' && busy) {
-              e.preventDefault();
-              handleStop();
-            }
-          }}
-        />
+        <div className="ai-chat__input-wrap">
+          <textarea
+            ref={inputRef}
+            className="ai-chat__input"
+            value={draft}
+            style={{ height: inputHeight }}
+            placeholder={t.aiChat.placeholder}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              // ユーザーがキー入力で変更したら履歴閲覧モードから抜ける
+              if (historyIndexRef.current !== -1) {
+                historyIndexRef.current = -1;
+                draftBufferRef.current = '';
+              }
+            }}
+            onKeyDown={(e) => {
+              // IME 変換中の Enter は無視（確定キーと衝突しないよう）
+              if (e.nativeEvent.isComposing || e.key === 'Process') return;
+              // ↑↓ で過去入力ナビゲーション（1 行目で ↑、最終行で ↓ のみ反応）
+              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                if (handleArrowHistory(e)) return;
+              }
+              // Enter のみ → 送信。Shift+Enter は通常の改行（preventDefault しない）
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void handleSubmit();
+                return;
+              }
+              // Escape → 進行中の AI 処理を中断
+              if (e.key === 'Escape' && busy) {
+                e.preventDefault();
+                handleStop();
+              }
+            }}
+          />
+          {window.api.platform === 'darwin' && <DictationButton inputRef={inputRef} />}
+        </div>
         <div className="ai-chat__composer-actions">
           <span className="ai-chat__model" aria-label="現在のAIとモデル">
             AI: {getActiveProviderLabel(settings)} / Model:{' '}

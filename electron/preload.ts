@@ -277,6 +277,10 @@ contextBridge.exposeInMainWorld('api', {
     openExternal(url: string): Promise<void> {
       return ipcRenderer.invoke('shell:open-external', url);
     },
+    /** フォーカス中の入力欄への OS の音声入力を開始する (macOS のみ) */
+    startDictation(): Promise<void> {
+      return ipcRenderer.invoke('shell:start-dictation');
+    },
   },
 
   files: {

@@ -3058,11 +3058,14 @@ body.is-selection-contained .is-selection-root {
 }
 
 .ai-chat__header {
-  height: 42px;
+  container-type: inline-size;
+  min-height: 42px;
+  box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px 0 14px;
+  gap: 6px 8px;
+  padding: 7px 10px 7px 14px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -3071,11 +3074,25 @@ body.is-selection-contained .is-selection-root {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 /* ヘッダー内の閉じるボタンだけ右端に押し付ける */
 .ai-chat__header .ai-chat__close {
+  flex-shrink: 0;
   margin-left: auto;
+}
+
+/* 1 段に収まらない幅では、1 段目をタイトルと閉じるボタン、2 段目を操作ボタンにする */
+@container (max-width: 330px) {
+  .ai-chat__title {
+    flex: 1 0 calc(100% - 34px);
+  }
+
+  .ai-chat__save-note,
+  .ai-chat__clear {
+    order: 1;
+  }
 }
 
 .ai-chat__close {
@@ -3576,6 +3593,51 @@ body.is-selection-contained .is-selection-root {
 .ai-chat__clear:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.ai-chat__input-wrap {
+  position: relative;
+  display: flex;
+}
+
+/* マイクのある入力欄は、文字とスクロールバーがボタンに重ならないよう右を空ける */
+.ai-chat__input-wrap:has(.ai-chat__mic) .ai-chat__input {
+  padding-right: 52px;
+}
+
+.ai-chat__mic {
+  position: absolute;
+  right: 14px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: var(--bg-elevated);
+  color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--fg-muted) 55%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 60%, transparent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ai-chat__mic:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ai-chat__mic.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+.ai-chat__mic:focus-visible {
+  outline: 2px solid var(--accent);
 }
 
 .ai-chat__input {

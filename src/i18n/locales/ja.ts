@@ -190,6 +190,8 @@ const ja: Locale = {
       '編集モード: AI が現在のノートを作成・追記・修正できます（破壊的操作は拒否）',
     title: 'AI チャット',
     placeholder: 'AIに質問...',
+    dictate: '音声入力',
+    dictateTitle: '押している間、音声を文字にします',
     send: '送信',
     sending: '送信中',
     stop: '停止',
