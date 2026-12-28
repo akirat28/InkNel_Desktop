@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useMemo, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { EditorHandle } from './Editor';
 import TablePicker from './TablePicker';
 import IconPicker from './IconPicker';
@@ -146,13 +146,13 @@ export default function EditorToolbar({
   // enabledPlugins に含まれるものだけ toolbarButtons を取り出す。
   // 新規プラグインが toolbarButtons を export すれば自動的にここに出る。
   // 起動直後や有効化直後はプラグインの読み込みが後から終わるので、登録の変化も購読する。
-  const [runtimeRev, setRuntimeRev] = useState(0);
-  useEffect(() => subscribeRuntimePlugins(() => setRuntimeRev((r) => r + 1)), []);
+  // 描画から購読開始までの間に終わった読み込みも拾えるよう useSyncExternalStore を使う。
+  const runtimePlugins = useSyncExternalStore(subscribeRuntimePlugins, getRuntimePlugins);
   const pluginToolbarButtons = useMemo<PluginToolbarButton[]>(() => {
     if (!enabledPlugins || enabledPlugins.length === 0) return [];
     const enabledSet = new Set(enabledPlugins);
     const seen = new Set<string>();
-    const all = [...listPlugins(), ...getRuntimePlugins()];
+    const all = [...listPlugins(), ...runtimePlugins];
     const out: PluginToolbarButton[] = [];
     for (const p of all) {
       if (!enabledSet.has(p.id) || seen.has(p.id)) continue;
@@ -166,7 +166,7 @@ export default function EditorToolbar({
       }
     }
     return out;
-  }, [enabledPlugins, runtimeRev]);
+  }, [enabledPlugins, runtimePlugins]);
 
   // プラグインの onClick に渡すエディタ操作 API
   const toolbarApi = useMemo(
