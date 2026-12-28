@@ -250,7 +250,7 @@ function referenceLabel(text: string): string {
 }
 
 const showSourceLine = StateEffect.define<number | null>();
-const sourceHoverExcludedFence = /^[ \t]*(?:`{3,}|~{3,})[ \t]*(?:math|tex|latex|mermaid|schedule|mindmap)(?=\s|$)/i;
+const sourceHoverExcludedFence = /^[ \t]*(?:`{3,}|~{3,})[ \t]*(?:math|tex|latex|mermaid|schedule|mindmap|kanban)(?=\s|$)/i;
 
 function renderedSource(widget: HTMLElement, target: Element, y: number) {
   const block = renderedBlocks.get(widget);

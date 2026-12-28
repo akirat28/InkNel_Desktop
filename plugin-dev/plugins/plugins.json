@@ -16,6 +16,10 @@
     {
       "id": "schedule",
       "manifest": "schedule/schedule.json"
+    },
+    {
+      "id": "kanban",
+      "manifest": "kanban/kanban.json"
     }
   ]
 }

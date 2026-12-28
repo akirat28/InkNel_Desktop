@@ -1,0 +1,10 @@
+{
+  "id": "kanban",
+  "name": "Kanban",
+  "version": "1.0.0",
+  "description": "```kanban コードブロックをカンバン (看板) ボードとして描画します。ビュー上でカード (タイトル / メモ / 期限 / 色) の追加・編集・削除、ドラッグでの列間移動と並べ替え、列の追加・名前変更・並べ替え・削除ができます。内容はノート本文に保存されます。エディタツールバーの KBN ボタンから雛形を挿入できます。",
+  "author": "InkNel",
+  "homepage": "https://inknel.craift-tek.com/usage.html#plugins",
+  "entry": "kanban/kanban.js",
+  "files": ["kanban/kanban.js"]
+}
