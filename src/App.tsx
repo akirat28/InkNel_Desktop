@@ -154,6 +154,16 @@ function parseAiChatWidth(raw: string | undefined): number {
   return clamp(parsed, AI_CHAT_WIDTH_MIN, AI_CHAT_WIDTH_MAX);
 }
 
+/** 添付ファイルを開く。PDF は専用ウィンドウで表示し、圧縮ファイルは解凍先を選んで解凍する。 */
+function openAttachment(filename: string, title: string): void {
+  const opened = /\.pdf$/i.test(filename)
+    ? window.api.openPdfWindow(filename, title)
+    : window.api.attachments.extract(filename, title);
+  opened.catch((err: Error) => {
+    window.alert(`「${title}」を開けませんでした\n${err.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')}`);
+  });
+}
+
 export default function App() {
   const isPreferencesWindow =
     window.location.hash === '#preferences' ||
@@ -3274,6 +3284,7 @@ export default function App() {
     enabledHighlightLangs: settings.enabledHighlightLangs,
     enabledPlugins: settings.enabledPlugins,
     theme: settings.theme,
+    onOpenAttachment: openAttachment,
   }), [
     settings.codeCopyAlwaysVisible,
     settings.codeShowLineNumbers,
@@ -3287,6 +3298,7 @@ export default function App() {
     editBlockLabel: locale.previewEditing.editBlock,
     openLinkLabel: locale.previewEditing.openLink,
     taskLabel: locale.previewEditing.task,
+    onOpenAttachment: openAttachment,
     renderBlock: (
       value: string,
       onChange: (next: string) => void,

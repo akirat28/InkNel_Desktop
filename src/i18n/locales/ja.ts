@@ -149,6 +149,14 @@ const ja: Locale = {
     untitled: '無題',
     close: '閉じる',
   },
+  pdfViewer: {
+    loading: 'PDF を読み込んでいます…',
+    failed: 'PDF を表示できませんでした',
+    openExternal: '既定のアプリで開く',
+    zoomOut: '縮小',
+    zoomIn: '拡大',
+    fitWidth: '幅に合わせる',
+  },
   previewEditing: {
     loading: 'ビューを準備中…',
     openLink: 'リンクを開く',

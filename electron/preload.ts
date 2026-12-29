@@ -24,6 +24,11 @@ contextBridge.exposeInMainWorld('api', {
     return ipcRenderer.invoke('preferences:open-window');
   },
 
+  /** 添付 PDF を専用のウィンドウで表示する */
+  openPdfWindow(filename: string, title: string): Promise<void> {
+    return ipcRenderer.invoke('pdf:open-window', filename, title);
+  },
+
   closeCurrentWindow(): Promise<void> {
     return ipcRenderer.invoke('window:close-current');
   },
@@ -270,6 +275,17 @@ contextBridge.exposeInMainWorld('api', {
     },
     open(filename: string): Promise<void> {
       return ipcRenderer.invoke('attachments:open', filename);
+    },
+    read(filename: string): Promise<Uint8Array> {
+      return ipcRenderer.invoke('attachments:read', filename);
+    },
+    /** 解凍先を選んで圧縮ファイルを解凍する */
+    extract(filename: string, title: string): Promise<void> {
+      return ipcRenderer.invoke('attachments:extract', filename, title);
+    },
+    /** pdf.js 付属の文字データを読む */
+    readPdfAsset(kind: 'cmaps' | 'standard_fonts', name: string): Promise<Uint8Array> {
+      return ipcRenderer.invoke('pdf:asset', kind, name);
     },
   },
 

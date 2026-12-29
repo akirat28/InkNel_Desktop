@@ -1,9 +1,4 @@
-import * as pdfjsLib from 'pdfjs-dist';
-// Vite の `?url` インポートで worker のバンドル URL を取得
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-// pdfjs-dist の Worker を一度だけセットアップ
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+import { loadPdf } from './pdfDocument';
 
 export interface PdfThumbnailOptions {
   /** 最大幅（px）。アスペクト比保持で縦は自動 */
@@ -25,11 +20,7 @@ export async function generatePdfThumbnail(
 
   try {
     // pdfjs は内部で TypedArray を使うため Uint8Array に変換
-    const loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(pdfData),
-      // ワーカーが無効化されているケースに備えてフラグを立てない
-    });
-    const doc = await loadingTask.promise;
+    const doc = await loadPdf(new Uint8Array(pdfData)).promise;
     try {
       const page = await doc.getPage(1);
 

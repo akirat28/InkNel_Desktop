@@ -1,10 +1,12 @@
 import { syntaxTree } from '@codemirror/language';
-import { StateEffect, StateField, type ChangeDesc, type EditorState, type Extension, type Range } from '@codemirror/state';
+import { Prec, StateEffect, StateField, type ChangeDesc, type EditorState, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ReactNode } from 'react';
 import { markdownChange } from '../utils/markdownChange';
 import { replaceTableCell } from '../utils/markdownTable';
+import { attachmentRowItems, isAttachmentRow } from '../utils/mediaRefs';
+import { moveBlock } from '../utils/moveBlock';
 import { findVisualColorSpans } from '../utils/colorSpan';
 import { dedentFence, fenceIndent, indentColumns, indentFence } from '../utils/fenceIndent';
 import { slugifyForAnchor } from './Preview';
@@ -15,6 +17,7 @@ export interface MarkdownViewOptions {
   editBlockLabel: string;
   openLinkLabel: string;
   taskLabel: string;
+  onOpenAttachment: (filename: string, title: string) => void;
   renderBlock: (
     markdown: string,
     onChange: (markdown: string) => void,
@@ -34,6 +37,76 @@ const renderedBlocks = new WeakMap<HTMLElement, {
 const writtenPreview = new WeakMap<EditorView, { start: number; markdown: string; stateScope: object }>();
 
 let nextBlockId = 0;
+
+/** The image or attachment being dragged to another place in its note. */
+let movedItem: { view: EditorView; from: number; to: number; text: string } | null = null;
+
+function draggedItem(element: HTMLElement, target: EventTarget | null): { from: number; to: number } | null {
+  const markdown = renderedBlocks.get(element)?.markdown;
+  const selector = 'a[href^="attachments/"], a:has(img), img:not(a img)';
+  const item = target instanceof Element ? target.closest('a:has(img)') ?? target.closest(selector) : null;
+  if (!markdown || !item) return null;
+  const items = attachmentRowItems(markdown);
+  const found = items?.[[...element.querySelectorAll(selector)].indexOf(item)];
+  if (found) return found;
+  const text = markdown.trim();
+  const from = markdown.indexOf(text);
+  return { from, to: from + text.length };
+}
+
+function endMove(view: EditorView) {
+  movedItem = null;
+  view.dom.querySelector('.markdown-view__drop-line')?.remove();
+}
+
+/** The line in front of which a block dropped at this height would land. */
+function dropTarget(view: EditorView, clientY: number) {
+  const height = clientY - view.documentTop;
+  const block = view.lineBlockAtHeight(height);
+  const after = height > block.top + block.height / 2;
+  return {
+    line: view.state.doc.lineAt(after ? block.to : block.from).number + Number(after),
+    y: view.documentTop + (after ? block.bottom : block.top),
+    within: (pos: number) => pos >= block.from && pos <= block.to,
+  };
+}
+
+const moveByDragging = Prec.highest(EditorView.domEventHandlers({
+  dragenter: (_event, view) => movedItem?.view === view,
+  dragover(event, view) {
+    if (movedItem?.view !== view || !event.dataTransfer) return false;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const { y, within } = dropTarget(view, event.clientY);
+    let line = view.dom.querySelector<HTMLElement>('.markdown-view__drop-line');
+    if (!line) {
+      line = document.createElement('div');
+      line.className = 'markdown-view__drop-line';
+      view.dom.append(line);
+    }
+    const host = view.dom.getBoundingClientRect();
+    const content = view.contentDOM.getBoundingClientRect();
+    line.hidden = within(movedItem.from);
+    Object.assign(line.style, {
+      top: `${y - host.top}px`,
+      left: `${content.left - host.left}px`,
+      width: `${content.width}px`,
+    });
+    return true;
+  },
+  drop(event, view) {
+    if (movedItem?.view !== view) return false;
+    event.preventDefault();
+    const { line, within } = dropTarget(view, event.clientY);
+    // A sync may have rewritten the note during the drag.
+    const unchanged = view.state.sliceDoc(movedItem.from, movedItem.to) === movedItem.text;
+    const changes = within(movedItem.from) || !unchanged ? null : moveBlock(view.state.doc, movedItem, line);
+    endMove(view);
+    if (changes) view.dispatch({ changes, userEvent: 'move.drop' });
+    view.focus();
+    return true;
+  },
+}));
 
 class RenderedBlock extends WidgetType {
   /**
@@ -89,6 +162,19 @@ class RenderedBlock extends WidgetType {
       edit();
     });
 
+    element.addEventListener('dragstart', (event) => {
+      const item = view.state.readOnly || this.table || this.codeBlock ? null : draggedItem(element, event.target);
+      if (!item || !event.dataTransfer) return;
+      const start = from() + item.from;
+      const end = from() + item.to;
+      movedItem = { view, from: start, to: end, text: view.state.sliceDoc(start, end) };
+      // The browser would otherwise offer the image as a file to be added again.
+      event.dataTransfer.clearData();
+      event.dataTransfer.setData('application/x-inknel-block', '');
+      event.dataTransfer.effectAllowed = 'move';
+    });
+    element.addEventListener('dragend', () => endMove(view));
+
     const root = createRoot(element);
     const previous = writtenPreview.get(view);
     const stateScope = previous?.start === this.start && previous.markdown === this.markdown ? previous.stateScope : {};
@@ -132,6 +218,12 @@ class RenderedBlock extends WidgetType {
         apply(current, replaceTableCell(current, row, column, text));
       } : undefined,
     ));
+  }
+
+  /** Let the editor receive files and moved attachments dropped onto a rendered block. */
+  ignoreEvent(event: Event) {
+    return !(event instanceof DragEvent && event.type !== 'dragstart' &&
+      (movedItem || event.dataTransfer?.types.includes('Files')));
   }
 
   destroy(element: HTMLElement) {
@@ -256,6 +348,8 @@ function renderedSource(widget: HTMLElement, target: Element, y: number) {
   const block = renderedBlocks.get(widget);
   if (!block) return;
   if (block.fenced && sourceHoverExcludedFence.test(block.markdown)) return;
+  // Keep thumbnails and file icons visible while the pointer is on its way to click them.
+  if (isAttachmentRow(block.markdown)) return;
   const row = target.closest<HTMLTableRowElement>('tr[data-table-line]');
   if (row) {
     const line = Number(row.dataset.tableLine);
@@ -410,7 +504,15 @@ const inlineStyles: Record<string, string> = {
 };
 
 const inlineMarkers = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark', 'HeaderMark', 'QuoteMark']);
-const previewBlocks = new Set(['Table', 'FencedCode', 'CodeBlock', 'HorizontalRule', 'Image']);
+const previewBlocks = new Set(['Table', 'FencedCode', 'CodeBlock', 'HorizontalRule', 'Image', 'Link']);
+
+/** A link around nothing but an image, such as the thumbnail of a dropped PDF. */
+function isThumbnailLink(node: ReturnType<ReturnType<typeof syntaxTree>['resolve']>): boolean {
+  if (node.name !== 'Link') return false;
+  const image = node.getChild('Image');
+  const [open, close] = node.getChildren('LinkMark');
+  return Boolean(image && open && close && image.from === open.to && image.to === close.from);
+}
 
 /** Whether every ancestor is a list, so the block's lines carry nothing but indentation. */
 function isInList(node: ReturnType<ReturnType<typeof syntaxTree>['resolve']>): boolean {
@@ -437,6 +539,7 @@ function decorate(
   const blockIds = new Map<number, number>();
   const usedIds = new Set<number>();
   const tree = syntaxTree(state);
+  let attachmentRowEnd = -1;
 
   let references: Map<string, string> | undefined;
   const resolveReference = (label: string) => {
@@ -492,15 +595,20 @@ function decorate(
 
   tree.iterate({
     enter({ name, from, to, node }) {
+      if (from < attachmentRowEnd) return false;
       const first = state.doc.lineAt(from);
       const last = state.doc.lineAt(to);
       if (name === 'FencedCode' || name === 'CodeBlock' || name === 'Table') blockCode.push({ from, to });
       if (name === 'InlineCode') inlineCode.push({ from, to });
-      const rootBlock = node.parent?.name === 'Document' ||
-        (name === 'Image' && node.parent?.parent?.name === 'Document');
+      // Several files may share a line. They are shown together as one block.
+      const attachmentRow = (name === 'Link' || name === 'Image') &&
+        node.parent?.name === 'Paragraph' && node.parent.parent?.name === 'Document' && isAttachmentRow(first.text);
+      const rootBlock = node.parent?.name === 'Document' || attachmentRow ||
+        ((name === 'Image' || isThumbnailLink(node)) && node.parent?.parent?.name === 'Document');
       const nestedFence = name === 'FencedCode' && !rootBlock && isInList(node);
       if ((rootBlock || nestedFence) && previewBlocks.has(name) && !state.doc.sliceString(first.from, from).trim() &&
-          !state.doc.sliceString(to, last.to).trim()) {
+          (attachmentRow || !state.doc.sliceString(to, last.to).trim())) {
+        if (attachmentRow) attachmentRowEnd = last.to;
         // A caret at the very end still belongs to the block. Rendering it there would leave the
         // caret without a line to sit on, so it would vanish and typed text could be lost.
         const isEditing = state.selection.ranges.some((range) =>
@@ -631,20 +739,20 @@ export function markdownView(options: MarkdownViewOptions): Extension {
   return [
     decorations,
     markdownSourceHover,
+    moveByDragging,
     EditorView.contentAttributes.of({ 'aria-label': options.label }),
     EditorView.domEventHandlers({
       click(event, view) {
         if (!(event.metaKey || event.ctrlKey) || !(event.target instanceof Element)) return false;
-        const href = event.target.closest('[data-markdown-href]')?.getAttribute('data-markdown-href');
+        const link = event.target.closest('[data-markdown-href]');
+        const href = link?.getAttribute('data-markdown-href');
         if (!href) return false;
         if (/^https?:\/\//i.test(href)) {
           void window.api.shell.openExternal(href);
         } else {
           const attachment = /^attachments\/([a-f0-9]{64}\.[a-z0-9]{2,5})$/i.exec(href);
           if (attachment) {
-            void window.api.attachments.open(attachment[1]).catch((error: Error) => {
-              window.alert(error.message);
-            });
+            options.onOpenAttachment(attachment[1], link?.textContent || attachment[1]);
           } else if (href.startsWith('#')) {
             let target = href.slice(1);
             try {

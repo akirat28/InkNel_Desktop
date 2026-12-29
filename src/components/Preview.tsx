@@ -29,6 +29,8 @@ interface Props {
   enabledPlugins?: string[];
   /** プラグインに渡す UI テーマ（テーマ追従するプラグイン用） */
   theme?: Theme;
+  /** 添付ファイル (PDF や ZIP) を開く */
+  onOpenAttachment?: (filename: string, title: string) => void;
   /**
    * プレビュー上の操作で本文を更新した時に呼ばれる（タスクリストのチェック切替）。
    * 渡されない場合はチェックボックスは表示されるがクリックしても変化しない。
@@ -179,6 +181,7 @@ export default function Preview({
   enabledHighlightLangs,
   enabledPlugins,
   theme,
+  onOpenAttachment,
   onChange,
 }: Props) {
   // ランタイムプラグインの登録/解除を購読し再レンダリングを誘発するための tick
@@ -635,18 +638,15 @@ export default function Preview({
     const anchor = target.closest('a');
     if (anchor) {
       const href = anchor.getAttribute('href') ?? '';
-      // 添付ファイル: attachments/<hash>.<ext> → OS既定アプリで開く
+      // 添付ファイル: attachments/<hash>.<ext>
       const attMatch = href.match(/^attachments\/([a-f0-9]{64}\.[a-z0-9]{2,5})$/i);
       if (attMatch) {
         e.preventDefault();
         const filename = attMatch[1];
-        void window.api.attachments.open(filename).catch((err) => {
-          window.alert(
-            err instanceof Error
-              ? err.message
-              : 'ファイルを開けませんでした',
-          );
-        });
+        const isPdf = /\.pdf$/i.test(filename);
+        // サムネイルやアイコンは誤って開かないようダブルクリックで開く (detail 0 はキーボード操作)
+        if ((anchor.querySelector('img') || !isPdf) && e.detail !== 0 && e.detail !== 2) return;
+        onOpenAttachment?.(filename, anchor.querySelector('img')?.alt || anchor.textContent || filename);
         return;
       }
       // 外部URL: 既定ブラウザで開く（レンダラ内遷移を防ぐ）

@@ -15,6 +15,7 @@ import { initDb, closeDb } from './db/index';
 import { getAllSettings, setSetting } from './db/settings';
 import { purgeOldTrash } from './db/notes';
 import { purgeOldTombstones } from './storage/notesFiles';
+import { ATTACHMENT_FILENAME_PATTERN } from './storage/attachmentsFiles';
 import { registerIpc } from './ipc';
 import { startDropboxSync } from './sync/dropbox';
 import {
@@ -29,6 +30,9 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const APP_NAME = 'InkNel';
+
+const PDF_MIN_WIDTH = 420;
+const PDF_MIN_HEIGHT = 320;
 
 /**
  * 開発実行かどうかの判定。
@@ -178,6 +182,8 @@ if (!gotTheLock) {
 
 let mainWindow: BrowserWindow | null = null;
 let preferencesWindow: BrowserWindow | null = null;
+/** 開いている PDF のウィンドウ (添付ファイル名ごとに 1 枚) */
+const pdfWindows = new Map<string, BrowserWindow>();
 let savedMacroMenuItems: Array<{ id: string; name: string }> = [];
 
 app.on('second-instance', () => {
@@ -659,6 +665,103 @@ function openPreferencesWindow(): void {
   }
 }
 
+/**
+ * PDF ウィンドウの位置。前回動かした場所があればそこへ、なければ InkNel の
+ * ウィンドウと重ならないよう横の空いている側へ置く。
+ */
+function pdfWindowBounds(): Electron.Rectangle {
+  try {
+    const saved = JSON.parse(getAllSettings()['pdf.bounds'] ?? '') as Electron.Rectangle;
+    const area = screen.getDisplayMatching(saved).workArea;
+    // 外したディスプレイの上など、つかめない場所には戻さない
+    if (
+      saved.width >= PDF_MIN_WIDTH && saved.height >= PDF_MIN_HEIGHT &&
+      saved.y >= area.y && saved.y < area.y + area.height - 60 &&
+      saved.x + saved.width > area.x + 120 && saved.x < area.x + area.width - 120
+    ) return saved;
+  } catch {
+    // 未保存・不正な値は既定の位置にする
+  }
+
+  const main = mainWindow?.getBounds() ?? screen.getPrimaryDisplay().workArea;
+  const { workArea } = screen.getDisplayMatching(main);
+  const left = main.x - workArea.x;
+  const right = workArea.x + workArea.width - (main.x + main.width);
+  const space = Math.max(left, right);
+  const height = Math.min(workArea.height, Math.max(main.height, 700));
+  const y = Math.min(Math.max(main.y, workArea.y), workArea.y + workArea.height - height);
+  if (space >= PDF_MIN_WIDTH) {
+    const width = Math.min(space, 820);
+    return { x: right >= left ? main.x + main.width : main.x - width, y, width, height };
+  }
+  // 横に空きがない (最大化など): 別のディスプレイがあればそちら、なければ画面の右端
+  const other = screen.getAllDisplays().find((display) => display.workArea.x !== workArea.x || display.workArea.y !== workArea.y);
+  const area = other?.workArea ?? workArea;
+  const width = Math.min(area.width, 820);
+  const fitted = Math.min(area.height, height);
+  return {
+    x: other ? area.x + Math.round((area.width - width) / 2) : area.x + area.width - width,
+    y: other ? area.y + Math.round((area.height - fitted) / 2) : y,
+    width,
+    height: fitted,
+  };
+}
+
+function openPdfWindow(filename: string, title: string): void {
+  if (!ATTACHMENT_FILENAME_PATTERN.test(filename)) throw new Error(`invalid attachment filename: ${filename}`);
+  const existing = pdfWindows.get(filename);
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return;
+  }
+
+  // 複数開いた時は、下のウィンドウのタイトルバーが見えるよう少しずらす
+  const bounds = pdfWindowBounds();
+  const offset = pdfWindows.size * 28;
+  const win = new BrowserWindow({
+    ...bounds,
+    x: bounds.x + offset,
+    y: bounds.y + offset,
+    minWidth: PDF_MIN_WIDTH,
+    minHeight: PDF_MIN_HEIGHT,
+    title,
+    show: false,
+    backgroundColor: getInitialBackgroundColor('main'),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      devTools: isDev,
+    },
+  });
+  pdfWindows.set(filename, win);
+  attachBlockDevToolsShortcut(win);
+  hardenWindowNavigation(win);
+  win.once('ready-to-show', () => win.show());
+
+  // 利用者が動かした時だけ位置を覚える
+  let moved = false;
+  const markMoved = () => {
+    moved = true;
+  };
+  win.on('will-move', markMoved);
+  win.on('will-resize', markMoved);
+  win.on('close', () => {
+    if (moved && !win.isMinimized() && !win.isFullScreen()) setSetting('pdf.bounds', JSON.stringify(win.getBounds()));
+  });
+  win.on('closed', () => pdfWindows.delete(filename));
+
+  const hash = `/pdf?${new URLSearchParams({ filename, title })}`;
+  const devUrl = process.env['ELECTRON_RENDERER_URL'];
+  if (devUrl) {
+    void win.loadURL(`${devUrl}#${hash}`);
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'), { hash });
+  }
+}
+
 function createWindow(): void {
   const { bounds, maximized } = loadWindowBounds();
   const backgroundColor = getInitialBackgroundColor('main');
@@ -740,6 +843,7 @@ function createWindow(): void {
     if (preferencesWindow && !preferencesWindow.isDestroyed()) {
       preferencesWindow.destroy();
     }
+    for (const win of pdfWindows.values()) win.destroy();
   });
 
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
@@ -778,6 +882,7 @@ app.whenReady().then(() => {
   registerIpc();
   startDropboxSync();
   ipcMain.handle('preferences:open-window', () => openPreferencesWindow());
+  ipcMain.handle('pdf:open-window', (_event, filename: string, title: string) => openPdfWindow(filename, title));
   ipcMain.on(
     'macro:saved-list',
     (_event, macros: Array<{ id: string; name: string }>) => {

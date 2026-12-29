@@ -50,6 +50,7 @@ import { changeHeadingMarkers } from '../utils/headingMarkers';
 import { markdownChange } from '../utils/markdownChange';
 import { insertTableCheckbox } from '../utils/markdownTable';
 import type { Theme } from '../settings';
+import { blockInsertion } from '../utils/blockInsertion';
 import { generatePdfThumbnail } from '../utils/pdfThumbnail';
 import Minimap from './Minimap';
 
@@ -489,7 +490,8 @@ async function handleFileDrop(
       // PDF の場合はサムネイル生成を試みる
       if (ext === 'pdf') {
         const thumbBuffer = await generatePdfThumbnail(buffer, {
-          maxWidth: 240,
+          // 表示幅 (240px) の 2 倍。Retina でぼやけないようにする
+          maxWidth: 480,
         });
         if (thumbBuffer) {
           const thumbFilename = await window.api.images.save(
@@ -512,14 +514,11 @@ async function handleFileDrop(
     }
   }
   if (insertions.length === 0) return;
-  // 改行2つで区切って一括挿入
-  const insertText = insertions.join('\n\n') + '\n';
   // view が destroy されている可能性をチェック
   if (!view.dom.isConnected) return;
-  view.dispatch({
-    changes: { from: pos, to: pos, insert: insertText },
-    selection: { anchor: pos + insertText.length },
-  });
+  // 画像やアイコンは独立した段落でないとビューに表示されない。同じ行の既存の画像も壊さない
+  const { from, insert, caret } = blockInsertion(view.state.doc, pos, insertions.join('\n\n'));
+  view.dispatch({ changes: { from, insert }, selection: { anchor: caret }, scrollIntoView: true });
   view.focus();
 }
 

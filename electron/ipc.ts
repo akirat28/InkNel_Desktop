@@ -32,6 +32,7 @@ import {
 } from 'node:fs';
 import { initDb } from './db/index';
 import { resolveAiModel } from '../src/utils/aiModels';
+import { readFile } from 'node:fs/promises';
 import { basename, extname, join, relative, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
@@ -123,6 +124,7 @@ import {
   uninstallPlugin,
 } from './storage/pluginsDir';
 import { createBackup, restoreBackup } from './storage/backup';
+import { extractArchive } from './storage/extractArchive';
 import { mergeNotesDir } from './storage/mergeNotes';
 import {
   beginDropboxLogin,
@@ -2541,6 +2543,38 @@ export function registerIpc(): void {
       return attachmentExists(filename);
     },
   );
+
+  ipcMain.handle(
+    'attachments:read',
+    (_e, filename: string): Promise<Buffer> => readFile(getAttachmentPath(filename)),
+  );
+
+  // 圧縮ファイルの解凍。解凍先を選んでもらい、終わったら Finder などで表示する
+  ipcMain.handle('attachments:extract', async (event, filename: string, title: string): Promise<void> => {
+    const archive = getAttachmentPath(filename);
+    if (!existsSync(archive)) throw new Error('ファイルが存在しません');
+    const last = getAllSettings()['archive.extractDir'];
+    const options: Electron.OpenDialogOptions = {
+      title: '解凍先を選択',
+      message: `「${title}」の解凍先を選んでください`,
+      buttonLabel: 'ここに解凍',
+      defaultPath: last && existsSync(last) ? last : app.getPath('downloads'),
+      properties: ['openDirectory', 'createDirectory'],
+    };
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePaths } = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
+    if (canceled || !filePaths[0]) return;
+    setSetting('archive.extractDir', filePaths[0]);
+    shell.showItemInFolder(await extractArchive(archive, filePaths[0], title));
+  });
+
+  // PDF の表示に使う pdf.js 付属の文字データ (フォントが埋め込まれていない日本語 PDF などで必要)
+  ipcMain.handle('pdf:asset', (_e, kind: 'cmaps' | 'standard_fonts', name: string): Promise<Buffer> => {
+    if (!['cmaps', 'standard_fonts'].includes(kind) || !/^[\w-]+(?:\.\w+)?$/.test(name)) {
+      throw new Error(`invalid pdf asset: ${name}`);
+    }
+    return readFile(join(app.getAppPath(), 'node_modules/pdfjs-dist', kind, name));
+  });
 
   ipcMain.handle(
     'attachments:open',

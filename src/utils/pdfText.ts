@@ -1,15 +1,11 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+import { loadPdf } from './pdfDocument';
 
 interface PdfTextItem {
   str?: string;
 }
 
 export async function extractPdfText(pdfData: ArrayBuffer): Promise<string> {
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfData) });
-  const doc = await loadingTask.promise;
+  const doc = await loadPdf(new Uint8Array(pdfData)).promise;
   try {
     const pages: string[] = [];
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {

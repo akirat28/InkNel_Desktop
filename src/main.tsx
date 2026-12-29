@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import PdfWindow from './components/PdfWindow';
 import { applyTheme, isTheme } from './settings';
 import './styles/global.css';
 
@@ -39,8 +40,11 @@ try {
   Fragment: React.Fragment,
 };
 
+// 添付 PDF のウィンドウは、ノートを読み込む App を使わずに表示する
+const pdfQuery = /^#\/pdf\?(.*)$/.exec(window.location.hash)?.[1];
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    {pdfQuery === undefined ? <App /> : <PdfWindow query={pdfQuery} />}
   </React.StrictMode>,
 );

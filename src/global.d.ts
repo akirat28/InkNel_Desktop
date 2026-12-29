@@ -95,6 +95,11 @@ export interface AttachmentsApi {
   exists(filename: string): Promise<boolean>;
   /** OS の既定アプリで開く */
   open(filename: string): Promise<void>;
+  read(filename: string): Promise<Uint8Array>;
+  /** 解凍先を選んで圧縮ファイルを解凍する */
+  extract(filename: string, title: string): Promise<void>;
+  /** pdf.js 付属の文字データを読む */
+  readPdfAsset(kind: 'cmaps' | 'standard_fonts', name: string): Promise<Uint8Array>;
 }
 
 export interface ShellApi {
@@ -547,6 +552,8 @@ export interface ShareApi {
 export interface InkNelApi {
   onOpenPreferences(callback: () => void): () => void;
   openPreferencesWindow(): Promise<void>;
+  /** 添付 PDF を専用のウィンドウで表示する */
+  openPdfWindow(filename: string, title: string): Promise<void>;
   closeCurrentWindow(): Promise<void>;
   /** 実行中の OS (process.platform) */
   platform: string;

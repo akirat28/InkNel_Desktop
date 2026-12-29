@@ -6246,6 +6246,26 @@ body.is-selection-contained .is-selection-root {
   text-decoration: underline;
 }
 
+/* 圧縮ファイル (ZIP など) のアイコン */
+:root {
+  --archive-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 54'%3E%3Cpath d='M6 1h23l14 14v33a5 5 0 0 1-5 5H6a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5z' fill='%23f6c453' stroke='%23b98516' stroke-width='1.5'/%3E%3Cpath d='M29 1v9a5 5 0 0 0 5 5h9z' fill='%23fbe3a6' stroke='%23b98516' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M13 2h4v3h-4zM17 5h4v3h-4zM13 8h4v3h-4zM17 11h4v3h-4zM13 14h4v3h-4zM17 17h4v3h-4zM13 20h8v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z' fill='%237a5200'/%3E%3C/svg%3E");
+}
+
+/* 文章やリストの中にある添付ファイルのリンク */
+.markdown-view .markdown-view__link[data-markdown-href^="attachments/"]::before {
+  content: '📎';
+  display: inline-block;
+  margin-right: 4px;
+}
+
+.markdown-view .markdown-view__link[data-markdown-href^="attachments/"]:is([data-markdown-href$=".zip" i], [data-markdown-href$=".lzh" i], [data-markdown-href$=".lha" i], [data-markdown-href$=".7z" i])::before {
+  content: '';
+  width: 0.85em;
+  height: 1.05em;
+  vertical-align: -0.15em;
+  background: var(--archive-icon) center / contain no-repeat;
+}
+
 /* Keep the destination control separate from the editable link text. */
 .markdown-view__open-link {
   display: inline-flex;
@@ -6337,6 +6357,17 @@ body.is-selection-contained .is-selection-root {
 /* リスト内のコードブロックは、項目の本文に合わせて字下げする */
 .markdown-view__block--nested {
   padding-inline-start: calc(var(--fence-indent) * 0.45em);
+}
+
+/* 画像やファイルをドラッグで移動する時の、入る位置を示す線 */
+.markdown-view__drop-line {
+  position: absolute;
+  z-index: 5;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
 }
 
 .markdown-view__widget-source {
@@ -9939,6 +9970,55 @@ body.is-selection-contained .is-selection-root {
   cursor: pointer;
 }
 
+/* 圧縮ファイル (ZIP など) はアイコンとファイル名で表示する */
+.preview a[href^="attachments/"]:is([href$=".zip" i], [href$=".lzh" i], [href$=".lha" i], [href$=".7z" i]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0.6em 8px 0.6em 4px;
+  padding: 10px 16px 10px 12px;
+  vertical-align: bottom;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.preview a[href^="attachments/"]:is([href$=".zip" i], [href$=".lzh" i], [href$=".lha" i], [href$=".7z" i])::before {
+  content: 'ZIP';
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 54px;
+  margin: 0;
+  padding-bottom: 5px;
+  background: var(--archive-icon) center / contain no-repeat;
+  color: #5c3d00;
+  font: 700 12px/1 -apple-system, 'Segoe UI', sans-serif;
+}
+
+.preview a[href^="attachments/"][href$=".lzh" i]::before {
+  content: 'LZH';
+}
+
+.preview a[href^="attachments/"][href$=".lha" i]::before {
+  content: 'LHA';
+}
+
+.preview a[href^="attachments/"][href$=".7z" i]::before {
+  content: '7Z';
+}
+
+.preview a[href^="attachments/"]:is([href$=".zip" i], [href$=".lzh" i], [href$=".lha" i], [href$=".7z" i]):hover {
+  border-color: var(--accent);
+  border-bottom-style: solid;
+}
+
 /* サムネイル付き添付リンク（PDF サムネイルなど） */
 .preview a[href^="attachments/"]:has(img) {
   display: inline-block;
@@ -10037,6 +10117,94 @@ body.is-selection-contained .is-selection-root {
 
 .lightbox__close:hover {
   background: rgba(255, 255, 255, 0.18);
+}
+
+/* ---------- PDF ウィンドウ ---------- */
+.pdf-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.pdf-viewer__header {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.pdf-viewer__count {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-viewer__zoom {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.pdf-viewer__zoom button:nth-child(2) {
+  min-width: 52px;
+}
+
+.pdf-viewer__header button {
+  height: 26px;
+  min-width: 26px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pdf-viewer__header button:hover:not(:disabled) {
+  background: var(--hover-strong);
+}
+
+.pdf-viewer__header button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pdf-viewer__header .pdf-viewer__external {
+  margin-inline-start: auto;
+}
+
+.pdf-viewer__scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 0;
+  background: var(--bg-deep);
+  outline: none;
+  scrollbar-color: var(--fg-muted) transparent;
+}
+
+.pdf-viewer__page {
+  margin: 0 auto 16px;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
+}
+
+.pdf-viewer__page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-viewer__message {
+  margin: 20vh 0 0;
+  text-align: center;
+  color: var(--fg-muted);
 }
 
 .preview table {

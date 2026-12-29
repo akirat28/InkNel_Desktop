@@ -149,6 +149,14 @@ const en: Locale = {
     untitled: 'Untitled',
     close: 'Close',
   },
+  pdfViewer: {
+    loading: 'Loading PDF…',
+    failed: 'Could not display this PDF',
+    openExternal: 'Open in default app',
+    zoomOut: 'Zoom out',
+    zoomIn: 'Zoom in',
+    fitWidth: 'Fit to width',
+  },
   previewEditing: {
     loading: 'Preparing view…',
     openLink: 'Open link',

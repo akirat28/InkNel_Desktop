@@ -170,6 +170,14 @@ export interface Locale {
     untitled: string;
     close: string;
   };
+  pdfViewer: {
+    loading: string;
+    failed: string;
+    openExternal: string;
+    zoomOut: string;
+    zoomIn: string;
+    fitWidth: string;
+  };
   previewEditing: {
     loading: string;
     openLink: string;
