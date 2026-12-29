@@ -501,10 +501,10 @@ function decorate(
       const nestedFence = name === 'FencedCode' && !rootBlock && isInList(node);
       if ((rootBlock || nestedFence) && previewBlocks.has(name) && !state.doc.sliceString(first.from, from).trim() &&
           !state.doc.sliceString(to, last.to).trim()) {
-        const unfinishedFence = name === 'FencedCode' && first.number === last.number;
+        // A caret at the very end still belongs to the block. Rendering it there would leave the
+        // caret without a line to sit on, so it would vanish and typed text could be lost.
         const isEditing = state.selection.ranges.some((range) =>
-          (range.from < last.to && range.to > first.from) ||
-          (unfinishedFence && range.empty && range.head === first.to),
+          (range.from < last.to && range.to > first.from) || (range.empty && range.head === last.to),
         );
         if (name === 'Table' || !isEditing) {
           const value = state.sliceDoc(first.from, last.to);
