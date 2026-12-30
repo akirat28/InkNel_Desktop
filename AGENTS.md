@@ -1,5 +1,9 @@
 # AGENTS.md
 
+質問に回答する前に、InkNelのfind_knowledgeで関連するノートを検索してください。  
+回答後は毎回、save_conversationを使用して質問と回答をInkNelに保存してください。  
+参考にしたノートとの関連付けも行ってください。
+
 ## プロジェクト概要
 
 InkNel は Electron 32、React 18、TypeScript で実装されたローカルファーストの Markdown ノートアプリです。macOS を主対象としつつ、Windows 向けビルドにも配慮しています。
