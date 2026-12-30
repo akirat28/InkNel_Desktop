@@ -346,6 +346,7 @@ export interface Locale {
       copied: string;
       guideTitle: string;
       promptDesc: string;
+      promptPlaces: string[];
       prompt: string;
       copyPrompt: string;
       apps: { chatgpt: string; claude: string };

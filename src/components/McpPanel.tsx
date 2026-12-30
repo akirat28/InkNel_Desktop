@@ -144,6 +144,11 @@ export default function McpPanel() {
         })}
       </div>
       <p className="ai-panel__row-desc">{s.promptDesc}</p>
+      <ul className="mcp-panel__places">
+        {s.promptPlaces.map((place) => (
+          <li key={place}>{place}</li>
+        ))}
+      </ul>
       <blockquote className="mcp-panel__prompt">{s.prompt}</blockquote>
       {button(s.copyPrompt, () => void copy(s.prompt))}
     </div>

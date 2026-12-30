@@ -373,7 +373,7 @@ const en: Locale = {
           ordered: true,
           items: [
             'Quit the AI app completely and reopen it. On a Mac, use ⌘Q. Closing the window is not enough.',
-            'Paste the copied text into the custom instructions in the AI app\'s settings. This is optional, but it makes saving more reliable.',
+            'Paste the copied text into a shared instruction file such as AGENTS.md or CLAUDE.md, or into the custom instructions in the AI app. The locations are listed at the bottom of this screen. This is optional, but it makes saving more reliable.',
           ],
         },
         {
@@ -431,9 +431,14 @@ const en: Locale = {
         },
       ],
       promptDesc:
-        'The AI decides when to save, so some answers may be missed. Adding this to the custom instructions of your AI app makes saving more reliable.',
+        'The AI decides when to save, so some answers may be missed. Add this text to the shared instruction file of your AI, such as AGENTS.md or CLAUDE.md. If the file already has content, keep it and add this at the end.',
+      promptPlaces: [
+        'Codex: ~/.codex/AGENTS.md',
+        'Claude Code: ~/.claude/CLAUDE.md',
+        'ChatGPT or Claude chat: custom instructions in the app settings',
+      ],
       prompt:
-        'Before answering, use find_knowledge from InkNel to look up related notes. After every answer, use save_conversation to record the question and the answer.',
+        'Before answering a question, search for related notes with find_knowledge from InkNel.\nAfter every answer, use save_conversation to save the question and the answer to InkNel.\nAlso link the record to the notes you used.',
       copyPrompt: 'Copy this text',
     },
     ai: {

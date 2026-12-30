@@ -3626,7 +3626,15 @@ body.is-selection-contained .is-selection-root {
   margin: 0;
   padding-left: 20px;
 }
+.mcp-panel__places {
+  margin: 8px 0;
+  padding-left: 20px;
+  font-size: 12px;
+  line-height: 1.8;
+  user-select: text;
+}
 .mcp-panel__prompt {
+  white-space: pre-line;
   margin: 8px 0 10px;
   padding: 10px 12px;
   border-left: 3px solid var(--accent);
