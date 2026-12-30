@@ -481,7 +481,7 @@ interface WindowBounds {
 }
 
 const DEFAULT_BOUNDS: WindowBounds = { width: 1200, height: 800 };
-const DEFAULT_PREFERENCES_BOUNDS: WindowBounds = { width: 780, height: 560 };
+const DEFAULT_PREFERENCES_BOUNDS: WindowBounds = { width: 880, height: 620 };
 
 function loadWindowBounds(): { bounds: WindowBounds; maximized: boolean } {
   const settings = getAllSettings();
@@ -554,8 +554,8 @@ function loadPreferencesBounds(): WindowBounds {
       if (
         typeof obj.width === 'number' &&
         typeof obj.height === 'number' &&
-        obj.width >= 560 &&
-        obj.height >= 360
+        obj.width >= 640 &&
+        obj.height >= 400
       ) {
         bounds = {
           x: typeof obj.x === 'number' ? obj.x : undefined,
@@ -614,8 +614,8 @@ function openPreferencesWindow(): void {
     y: bounds.y,
     width: bounds.width,
     height: bounds.height,
-    minWidth: 560,
-    minHeight: 360,
+    minWidth: 640,
+    minHeight: 400,
     title: '設定',
     // 白フラッシュ防止: CSS が乗る前から OS ウィンドウ自体を背景色で塗る
     show: false,

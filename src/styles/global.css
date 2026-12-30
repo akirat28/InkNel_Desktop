@@ -5676,15 +5676,22 @@ body.is-selection-contained .is-selection-root {
 }
 
 /* ---------- Preferences 2ペイン ---------- */
+/* 設定画面の文字を読みやすい大きさにする。文字サイズは項目ごとに px で決まっているため、
+   余白やボタンも含めて同じ比率で拡大する */
 .prefs {
   flex: 1;
   display: flex;
   overflow: hidden;
   min-height: 0;
+  zoom: 1.15;
+}
+/* vh は拡大の分だけ大きくなり画面からはみ出すので、親の高さに合わせる */
+.prefs .plugin-store-modal {
+  max-height: 100%;
 }
 
 .prefs__nav {
-  width: 180px;
+  width: 156px; /* 拡大後の見た目で約 180px */
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   flex-shrink: 0;
@@ -5897,6 +5904,11 @@ body.is-selection-contained .is-selection-root {
   cursor: pointer;
   outline: none;
   min-width: 180px;
+}
+
+/* 選択肢の文が長くても、横に並ぶ見出しがつぶれないようにする */
+.prefs__field:not(.prefs__field--stacked) > .prefs__select {
+  max-width: 50%;
 }
 
 .prefs__select:focus {
