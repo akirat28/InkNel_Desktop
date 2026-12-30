@@ -18,6 +18,7 @@ import { purgeOldTombstones } from './storage/notesFiles';
 import { ATTACHMENT_FILENAME_PATTERN } from './storage/attachmentsFiles';
 import { registerIpc } from './ipc';
 import { startDropboxSync } from './sync/dropbox';
+import { startMcp } from './mcp/bridge';
 import {
   registerInknelImagePrivileged,
   handleInknelImageProtocol,
@@ -881,6 +882,7 @@ app.whenReady().then(() => {
   handleInknelPluginProtocol();
   registerIpc();
   startDropboxSync();
+  startMcp();
   ipcMain.handle('preferences:open-window', () => openPreferencesWindow());
   ipcMain.handle('pdf:open-window', (_event, filename: string, title: string) => openPdfWindow(filename, title));
   ipcMain.on(

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { NoteMeta } from './db/notes';
-import type { ChatGptStatus } from '../src/global';
+import type { ChatGptStatus, McpStatus } from '../src/global';
 
 export type { NoteMeta };
 
@@ -592,6 +592,23 @@ contextBridge.exposeInMainWorld('api', {
       const handler = (_e: unknown, status: ChatGptStatus) => callback(status);
       ipcRenderer.on('chatgpt:status', handler);
       return () => ipcRenderer.removeListener('chatgpt:status', handler);
+    },
+  },
+
+  mcp: {
+    status(): Promise<McpStatus> {
+      return ipcRenderer.invoke('mcp:status');
+    },
+    setEnabled(enabled: boolean): Promise<McpStatus> {
+      return ipcRenderer.invoke('mcp:set-enabled', enabled);
+    },
+    setClient(id: 'chatgpt' | 'claude', registered: boolean): Promise<McpStatus> {
+      return ipcRenderer.invoke('mcp:set-client', id, registered);
+    },
+    onNoteSaved(callback: () => void): () => void {
+      const handler = () => callback();
+      ipcRenderer.on('mcp:note-saved', handler);
+      return () => ipcRenderer.removeListener('mcp:note-saved', handler);
     },
   },
 

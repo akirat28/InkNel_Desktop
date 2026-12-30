@@ -525,6 +525,31 @@ export interface ChatGptApi {
   onStatus(callback: (status: ChatGptStatus) => void): () => void;
 }
 
+export interface McpStatus {
+  /** AI アプリからの利用を許可しているか */
+  enabled: boolean;
+  /** 登録できない理由。問題が無ければ null */
+  problem: string | null;
+  clients: Array<{
+    id: 'chatgpt' | 'claude';
+    /** null = この AI アプリの設定が見つからない。outdated = 別の場所の InkNel が登録されている */
+    state: 'none' | 'registered' | 'outdated' | null;
+  }>;
+  /** ほかの AI アプリに貼り付ける設定 (JSON) */
+  config: string;
+  /** Claude Code に登録するコマンド */
+  claudeCode: string;
+}
+
+export interface McpApi {
+  status(): Promise<McpStatus>;
+  setEnabled(enabled: boolean): Promise<McpStatus>;
+  /** AI アプリの設定ファイルに登録、または解除する */
+  setClient(id: 'chatgpt' | 'claude', registered: boolean): Promise<McpStatus>;
+  /** AI アプリが会話を記録した時 */
+  onNoteSaved(callback: () => void): () => void;
+}
+
 export interface DropboxStatus {
   /** この版に App key が組み込まれているか */
   configured: boolean;
@@ -618,6 +643,7 @@ export interface InkNelApi {
   web: WebApi;
   share: ShareApi;
   chatgpt: ChatGptApi;
+  mcp: McpApi;
   dropbox: DropboxApi;
   plugins: PluginsApi;
 }

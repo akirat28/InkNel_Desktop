@@ -1728,7 +1728,11 @@ export default function App() {
       }
     };
     window.addEventListener('inknel:notes-changed', handler);
-    return () => window.removeEventListener('inknel:notes-changed', handler);
+    const unsubscribe = window.api?.mcp.onNoteSaved(() => void handler());
+    return () => {
+      window.removeEventListener('inknel:notes-changed', handler);
+      unsubscribe?.();
+    };
   }, []);
 
   // ----- Dropbox から取り込んだノートを画面に反映 -----

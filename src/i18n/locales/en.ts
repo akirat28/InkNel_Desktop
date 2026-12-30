@@ -232,6 +232,7 @@ const en: Locale = {
     categories: {
       general: 'General',
       ai: 'AI',
+      mcp: 'AI apps',
       codeBlock: 'Code Block',
       template: 'Template',
       protection: 'Security',
@@ -316,6 +317,124 @@ const en: Locale = {
       openHistoryLimitDesc:
         'Maximum number of stored open-history entries. Older entries are removed automatically.',
       fontSizeSuffix: 'px',
+    },
+    mcp: {
+      desc: 'Let AI apps such as ChatGPT and Claude use your InkNel notes (MCP).',
+      enable: 'Allow AI apps to use my notes',
+      privacy:
+        'Notes that an AI reads are sent to the company that provides it. Secret notes and trashed notes are never shared, not even their titles. AI apps can add notes but cannot change or delete existing ones.',
+      appsTitle: 'Connect AI apps',
+      apps: { chatgpt: 'ChatGPT / Codex', claude: 'Claude' },
+      notInstalled: 'Settings for this app were not found',
+      registered: 'Connected',
+      outdated: 'Connected to a copy of InkNel in another location',
+      notRegistered: 'Not connected',
+      register: 'Connect',
+      update: 'Use this InkNel',
+      unregister: 'Disconnect',
+      restart: 'Settings changed. Quit and reopen the AI app to apply them.',
+      others: 'Other AI apps',
+      othersDesc: 'For Claude Code, run the command in a terminal. For other apps, paste the configuration.',
+      copyClaudeCode: 'Copy for Claude Code',
+      copyConfig: 'Copy configuration (JSON)',
+      copied: 'Copied.',
+      guideTitle: 'How to use it and why',
+      sides: { inknel: 'In InkNel', app: 'In the AI app' },
+      guide: [
+        {
+          title: 'Who does what',
+          items: [
+            'InkNel stores your notes and lets AI apps use them. You control this on this screen.',
+            'The AI app (the ChatGPT or Claude desktop app) is where you ask questions. It reads your InkNel notes and sends conversations to InkNel.',
+          ],
+        },
+        {
+          title: 'Benefits',
+          items: [
+            'Get answers that draw on your own notes in the ChatGPT or Claude app you already use, without explaining the same background every time.',
+            'It works with your existing plan. InkNel needs no API key for this, and there are no API charges.',
+            'Your AI conversations stay with you as InkNel notes and inform later questions.',
+            'Different AI apps share the same knowledge. For example, Claude can use an answer you saved from ChatGPT.',
+          ],
+        },
+        {
+          side: 'inknel',
+          title: 'Setup 1: Allow and connect',
+          ordered: true,
+          items: [
+            'Turn on "Allow AI apps to use my notes" on this screen.',
+            'Under "Connect AI apps", click "Connect" next to the app you use.',
+            'Click "Copy this text" at the bottom of this screen. You will use it in Setup 2.',
+          ],
+        },
+        {
+          side: 'app',
+          title: 'Setup 2: Restart and add instructions',
+          ordered: true,
+          items: [
+            'Quit the AI app completely and reopen it. On a Mac, use ⌘Q. Closing the window is not enough.',
+            'Paste the copied text into the custom instructions in the AI app\'s settings. This is optional, but it makes saving more reliable.',
+          ],
+        },
+        {
+          side: 'app',
+          title: 'Everyday use: Ask questions',
+          items: [
+            'Ask as usual. If the app asks for permission to use a tool, review the request and allow it.',
+            'To use your notes: "Check my InkNel notes and tell me about ..."',
+            'To save: "Save this conversation to InkNel."',
+            'To skip saving: "Do not save this conversation."',
+          ],
+        },
+        {
+          side: 'inknel',
+          title: 'Everyday use: Review and organize',
+          items: [
+            'Your question and the answer become a new note in the AI notes folder (change it in Settings > AI). The date, tags, and links to related notes are added for you.',
+            'You can search and edit saved conversations like any other note.',
+            'Tags, links, and specific titles make notes easier for the AI to find. It also uses linked notes (up to two links away), notes that link to them, and notes that share tags.',
+          ],
+        },
+        {
+          side: 'app',
+          title: 'What it cannot do',
+          items: [
+            'Change or delete existing notes',
+            'Read secret notes or notes in the trash',
+            'Use InkNel from a browser or phone version',
+            'Import your past conversations in bulk',
+          ],
+        },
+        {
+          side: 'inknel',
+          title: 'If it does not connect',
+          items: [
+            'Check that InkNel is running and that access is allowed.',
+            'Check that the AI app shows "Connected".',
+            'If you see "Connected to a copy of InkNel in another location", click "Use this InkNel".',
+          ],
+        },
+        {
+          side: 'app',
+          title: 'If it does not connect',
+          items: [
+            'Quit the app completely and reopen it.',
+            'Ask it directly to check your InkNel notes.',
+          ],
+        },
+        {
+          side: 'inknel',
+          title: 'To stop using it',
+          items: [
+            'Click "Disconnect", then reopen the AI app. To stop all AI apps, turn off access.',
+          ],
+        },
+      ],
+      promptDesc:
+        'The AI decides when to save, so some answers may be missed. Adding this to the custom instructions of your AI app makes saving more reliable.',
+      prompt:
+        'Before answering, use find_knowledge from InkNel to look up related notes. After every answer, use save_conversation to record the question and the answer.',
+      copyPrompt: 'Copy this text',
     },
     ai: {
       account: {

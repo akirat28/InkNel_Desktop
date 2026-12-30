@@ -44,6 +44,7 @@ import {
   subscribeRuntimePlugins,
 } from '../plugins/runtimeLoader';
 import PinInput from './PinInput';
+import McpPanel from './McpPanel';
 import { ChatGptAccount, ChatGptModelSelect, isChatGptReady, useChatGptStatus } from './ChatGptAccount';
 import { ipcErrorMessage } from '../utils/ipcError';
 
@@ -58,6 +59,7 @@ interface Props {
 type CategoryKey =
   | 'general'
   | 'ai'
+  | 'mcp'
   | 'codeBlock'
   | 'template'
   | 'protection'
@@ -91,6 +93,7 @@ export default function PreferencesModal({
     () => [
       { key: 'general', label: t.settings.categories.general },
       { key: 'ai', label: t.settings.categories.ai },
+      { key: 'mcp', label: t.settings.categories.mcp },
       { key: 'codeBlock', label: t.settings.categories.codeBlock },
       { key: 'template', label: t.settings.categories.template },
       { key: 'protection', label: t.settings.categories.protection },
@@ -164,6 +167,7 @@ export default function PreferencesModal({
             {active === 'ai' && (
               <AiPanel settings={settings} onChange={onChange} />
             )}
+            {active === 'mcp' && <McpPanel />}
             {active === 'codeBlock' && (
               <CodeBlockPanel settings={settings} onChange={onChange} />
             )}

@@ -1521,6 +1521,36 @@ export function normalizeFolderPath(input: string): string {
     .join('/');
 }
 
+/** ノートを作り、DB・ファイル・共有フォルダのすべてに書く。 */
+export function createNote(input: {
+  title?: string;
+  folder?: string;
+  body?: string;
+  tags?: string[];
+  linkedNoteIds?: string[];
+}): NoteMeta {
+  const now = Date.now();
+  const meta: NoteMeta = {
+    id: randomUUID(),
+    title: input.title?.trim() || '無題',
+    folder: input.folder ?? '',
+    protected: false,
+    secret: false,
+    tags: input.tags ?? [],
+    linkedNoteIds: input.linkedNoteIds ?? [],
+    createdAt: now,
+    updatedAt: now,
+    trashedAt: null,
+    iconColor: null,
+  };
+  insertNote(meta, input.body ?? '');
+  writeNoteFile(meta, input.body ?? '');
+  // ライトスルー: クラウドフォルダにも即時書き出し
+  const p = getActiveShareProvider();
+  if (p !== 'none') pushSingleNote(p, meta.id);
+  return meta;
+}
+
 export function registerIpc(): void {
   // 起動時、永続化された theme 設定をネイティブメニューにも反映する。
   // (renderer の CSS テーマだけでなく OS ネイティブメニューもアプリ設定に合わせる)
@@ -1537,28 +1567,8 @@ export function registerIpc(): void {
 
   ipcMain.handle(
     'notes:create',
-    (_e, input: { title?: string; folder?: string; body?: string }): NoteMeta => {
-      const now = Date.now();
-      const meta: NoteMeta = {
-        id: randomUUID(),
-        title: input.title?.trim() || '無題',
-        folder: input.folder ?? '',
-        protected: false,
-        secret: false,
-        tags: [],
-        linkedNoteIds: [],
-        createdAt: now,
-        updatedAt: now,
-        trashedAt: null,
-        iconColor: null,
-      };
-      insertNote(meta, input.body ?? '');
-      writeNoteFile(meta, input.body ?? '');
-      // ライトスルー: クラウドフォルダにも即時書き出し
-      const p = getActiveShareProvider();
-      if (p !== 'none') pushSingleNote(p, meta.id);
-      return meta;
-    },
+    (_e, { title, folder, body }: { title?: string; folder?: string; body?: string }): NoteMeta =>
+      createNote({ title, folder, body }),
   );
 
   ipcMain.handle('notes:read-body', (_e, id: string): string => {

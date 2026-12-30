@@ -254,6 +254,7 @@ export interface Locale {
     categories: {
       general: string;
       ai: string;
+      mcp: string;
       codeBlock: string;
       template: string;
       protection: string;
@@ -323,6 +324,34 @@ export interface Locale {
       openHistoryLimit: string;
       openHistoryLimitDesc: string;
       fontSizeSuffix: string; // 「px」
+    };
+    /** AI アプリからノートを使う設定 */
+    mcp: {
+      desc: string;
+      enable: string;
+      privacy: string;
+      appsTitle: string;
+      notInstalled: string;
+      registered: string;
+      outdated: string;
+      notRegistered: string;
+      register: string;
+      update: string;
+      unregister: string;
+      restart: string;
+      others: string;
+      othersDesc: string;
+      copyClaudeCode: string;
+      copyConfig: string;
+      copied: string;
+      guideTitle: string;
+      promptDesc: string;
+      prompt: string;
+      copyPrompt: string;
+      apps: { chatgpt: string; claude: string };
+      sides: { inknel: string; app: string };
+      /** side: どちらのアプリでの操作か (両方に関わる説明では省く) */
+      guide: { side?: 'inknel' | 'app'; title: string; ordered?: boolean; items: string[] }[];
     };
     ai: {
       /** ChatGPT アカウントでの利用 */

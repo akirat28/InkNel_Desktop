@@ -79,6 +79,14 @@ export function listNotes(): NoteMeta[] {
   return rows.map(rowToMeta);
 }
 
+/** 外部の AI に見せてよいノートを本文付きで返す。シークレットノートとゴミ箱は含めない。 */
+export function listReadableNotes(): Array<NoteMeta & { body: string }> {
+  const rows = initDb()
+    .prepare(`SELECT * FROM notes WHERE trashed_at IS NULL AND secret = 0 ORDER BY updated_at DESC`)
+    .all() as NoteRow[];
+  return rows.map((row) => ({ ...rowToMeta(row), body: row.body }));
+}
+
 /** ゴミ箱内のノート一覧 (削除日が新しい順) */
 export function listTrashedNotes(): NoteMeta[] {
   const db = initDb();

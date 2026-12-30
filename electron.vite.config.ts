@@ -1,10 +1,36 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
+import { build as bundle } from 'esbuild';
 import { resolve } from 'node:path';
+import { version } from './package.json';
+import type { Plugin } from 'vite';
+
+/** AI アプリから単独で起動される MCP サーバーを、依存も含めて 1 ファイルにまとめる */
+function mcpServer(): Plugin {
+  let outDir = '';
+  return {
+    name: 'inknel-mcp-server',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      await bundle({
+        entryPoints: [resolve(__dirname, 'electron/mcp/server.ts')],
+        outfile: resolve(outDir, 'mcp.mjs'),
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        target: 'node20',
+        legalComments: 'none',
+        define: { __INKNEL_VERSION__: JSON.stringify(version) },
+      });
+    },
+  };
+}
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [externalizeDepsPlugin(), mcpServer()],
     build: {
       outDir: 'out/main',
       lib: {

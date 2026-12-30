@@ -36,7 +36,8 @@
       "package.json"
     ],
     "asarUnpack": [
-      "node_modules/better-sqlite3/**/*"
+      "node_modules/better-sqlite3/**/*",
+      "out/main/mcp.mjs"
     ],
     "afterPack": "scripts/codesign-adhoc.cjs",
     "afterSign": "scripts/notarize.cjs",
@@ -104,6 +105,7 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^3.7.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@types/adm-zip": "^0.5.8",
     "@types/better-sqlite3": "^7.6.11",
     "@types/markdown-it": "^14.1.2",
@@ -115,9 +117,11 @@
     "electron": "^32.1.2",
     "electron-builder": "^26.8.1",
     "electron-vite": "^2.3.0",
+    "esbuild": "^0.21.5",
     "typescript": "^5.6.2",
     "vite": "^5.4.8",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "zod": "^4.6.7"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.0",
