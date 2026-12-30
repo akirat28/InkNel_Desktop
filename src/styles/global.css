@@ -3507,6 +3507,83 @@ body.is-selection-contained .is-selection-root {
   text-overflow: ellipsis;
 }
 
+/* ChatGPT プランで使っていることの表示 */
+.ai-chat__plan {
+  display: block;
+  margin-top: 5px;
+}
+
+.chatgpt-usage-link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.chatgpt-login {
+  padding: 9px 18px;
+  background: #000;
+  border: 1px solid #000;
+  border-radius: 999px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-theme='dark'] .chatgpt-login {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+.chatgpt-login:hover {
+  opacity: 0.85;
+}
+
+.chatgpt-mode {
+  margin: 4px 0 14px;
+  padding: 0;
+  border: none;
+}
+.chatgpt-mode legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+/* 狭い画面でも名前が折り返さないよう、説明を下の行に置く */
+.chatgpt-mode .share-methods__item {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.chatgpt-mode .share-methods__name {
+  flex: 1 0 calc(100% - 24px);
+}
+.chatgpt-mode .share-methods__status {
+  margin-left: 21px;
+}
+
+.chatgpt-account__line {
+  margin: 0;
+  font-size: 13px;
+}
+
+.chatgpt-account__notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.chatgpt-account__notice button {
+  flex-shrink: 0;
+}
+
 /* 入力欄の上部に置くドラッグハンドル（高さ調整） */
 .ai-chat__input-resizer {
   display: flex;

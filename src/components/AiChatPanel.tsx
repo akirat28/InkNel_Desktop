@@ -6,7 +6,10 @@ import {
 } from 'react';
 import {
   AI_PROVIDER_OPTIONS,
+  aiConnection,
   getActiveAiSettings,
+  isAiConfigured,
+  usesChatGptAccount,
   type AppSettings,
 } from '../settings';
 import { useT } from '../i18n';
@@ -14,6 +17,8 @@ import DictationButton from './DictationButton';
 import type { NoteMeta } from '../global';
 import { resolveAiModel } from '../utils/aiModels';
 import { AiMessageBody } from './AiMessageBody';
+import { ChatGptUsageLink, isChatGptReady, useChatGptStatus } from './ChatGptAccount';
+import { ipcErrorMessage } from '../utils/ipcError';
 import { extractPdfText } from '../utils/pdfText';
 
 interface Props {
@@ -223,7 +228,9 @@ function isTextFile(file: File): boolean {
 const MAX_TEXT_ATTACHMENT_BYTES = 1 * 1024 * 1024; // 1MB
 
 function getActiveModelName(settings: AppSettings): string {
-  return resolveAiModel(settings.aiProvider, getActiveAiSettings(settings).model);
+  const active = getActiveAiSettings(settings);
+  if (usesChatGptAccount(settings)) return active.accountModel || 'ChatGPT';
+  return resolveAiModel(settings.aiProvider, active.model);
 }
 
 /** 現在のAIプロバイダの表示用ラベル（一般的なAI / ChatGPT / ClaudeCode / Gemini） */
@@ -345,6 +352,7 @@ export default function AiChatPanel({
   onStateChange,
 }: Props) {
   const t = useT();
+  const chatgpt = useChatGptStatus();
   const [draft, setDraft] = useState(initialState?.draft ?? '');
   // チャットモード: 普通の会話のみ。ノートには触らない。
   // 編集モード: AI に create_note / append_to_current_note / rewrite_current_note
@@ -534,7 +542,7 @@ export default function AiChatPanel({
     const text = draft.trim();
     if ((!text && attachments.length === 0) || busy) return;
     const aiActive = getActiveAiSettings(settings);
-    if (!aiActive.token.trim()) {
+    if (!isAiConfigured(settings)) {
       setMessages((prev) => [
         ...prev,
         {
@@ -703,10 +711,7 @@ export default function AiChatPanel({
           : nextMessages;
       const response = await window.api.ai.chat(
         {
-          provider: settings.aiProvider,
-          token: aiActive.token,
-          endpoint: aiActive.endpoint,
-          model: aiActive.model,
+          ...aiConnection(settings),
           messages: trimmedMessages.map((m, i) => ({
             role: m.role,
             content:
@@ -832,7 +837,7 @@ export default function AiChatPanel({
       }
     } catch (err) {
       // 失敗時はプレースホルダをエラーメッセージで置き換える。
-      const errText = err instanceof Error ? err.message : String(err);
+      const errText = ipcErrorMessage(err);
       setMessages((current) =>
         current.map((m) =>
           m.id === placeholderId
@@ -1323,6 +1328,11 @@ export default function AiChatPanel({
           <span className="ai-chat__model" aria-label="現在のAIとモデル">
             AI: {getActiveProviderLabel(settings)} / Model:{' '}
             {getActiveModelName(settings)}
+            {usesChatGptAccount(settings) && isChatGptReady(chatgpt) && (
+              <span className="ai-chat__plan">
+                {t.aiChat.usingChatGptPlan} <ChatGptUsageLink />
+              </span>
+            )}
           </span>
           <div className="ai-chat__composer-buttons">
             <button

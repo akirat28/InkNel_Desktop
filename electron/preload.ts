@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { NoteMeta } from './db/notes';
+import type { ChatGptStatus } from '../src/global';
 
 export type { NoteMeta };
 
@@ -488,6 +489,7 @@ contextBridge.exposeInMainWorld('api', {
       token: string;
       endpoint: string;
       model: string;
+      useAccount?: boolean;
       action:
         | 'convertHtmlToMarkdown'
         | 'summarizeWhole'
@@ -509,6 +511,7 @@ contextBridge.exposeInMainWorld('api', {
         token: string;
         endpoint: string;
         model: string;
+        useAccount?: boolean;
         messages: Array<{ role: 'user' | 'assistant'; content: string }>;
         basePrompt?: string;
         noteContext?: {
@@ -566,6 +569,29 @@ contextBridge.exposeInMainWorld('api', {
       | { ok: false; url: string; error: string }
     > {
       return ipcRenderer.invoke('web:fetch-url', url);
+    },
+  },
+
+  chatgpt: {
+    status(): Promise<ChatGptStatus> {
+      return ipcRenderer.invoke('chatgpt:status');
+    },
+    login(accountId?: string, askConsent?: boolean): Promise<'first' | 'again' | 'cancelled'> {
+      return ipcRenderer.invoke('chatgpt:login', accountId, askConsent);
+    },
+    cancelLogin(): Promise<void> {
+      return ipcRenderer.invoke('chatgpt:cancel-login');
+    },
+    logout(): Promise<boolean> {
+      return ipcRenderer.invoke('chatgpt:logout');
+    },
+    models(): Promise<Array<{ slug: string; name: string }>> {
+      return ipcRenderer.invoke('chatgpt:models');
+    },
+    onStatus(callback: (status: ChatGptStatus) => void): () => void {
+      const handler = (_e: unknown, status: ChatGptStatus) => callback(status);
+      ipcRenderer.on('chatgpt:status', handler);
+      return () => ipcRenderer.removeListener('chatgpt:status', handler);
     },
   },
 

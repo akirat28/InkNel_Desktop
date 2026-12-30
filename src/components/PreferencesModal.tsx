@@ -20,6 +20,7 @@ import {
   type SidebarItemVisibility,
   THEMES,
   themeAttributes,
+  usesChatGptAccount,
   type Theme,
 } from '../settings';
 import { SUPPORTED_HIGHLIGHT_LANGS } from '../utils/highlight';
@@ -43,6 +44,8 @@ import {
   subscribeRuntimePlugins,
 } from '../plugins/runtimeLoader';
 import PinInput from './PinInput';
+import { ChatGptAccount, ChatGptModelSelect, isChatGptReady, useChatGptStatus } from './ChatGptAccount';
+import { ipcErrorMessage } from '../utils/ipcError';
 
 interface Props {
   open: boolean;
@@ -300,16 +303,20 @@ function AiPanel({ settings, onChange }: PanelProps) {
   const model = resolveAiModel(settings.aiProvider, current.model);
   const modelOptions = AI_MODEL_OPTIONS[settings.aiProvider];
 
-  /** 現在編集中プロバイダの 1 フィールドを更新 */
-  const updateField = (field: keyof AiProviderSettings, value: string) => {
+  const chatgpt = useChatGptStatus();
+  /** ChatGPT を、API キーではなくアカウントで使う設定か */
+  const useAccount = usesChatGptAccount(settings);
+  const accountReady = isChatGptReady(chatgpt);
+
+  /** 現在編集中プロバイダの設定を更新 */
+  const patch = (changes: Partial<AiProviderSettings>) => {
     onChange('aiProviderSettings', {
       ...settings.aiProviderSettings,
-      [settings.aiProvider]: {
-        ...current,
-        [field]: value,
-      },
+      [settings.aiProvider]: { ...current, ...changes },
     });
   };
+  const updateField = (field: 'token' | 'endpoint' | 'model' | 'basePrompt', value: string) =>
+    patch({ [field]: value });
 
   const tokenIsSet = current.token.trim().length > 0;
 
@@ -503,7 +510,9 @@ function AiPanel({ settings, onChange }: PanelProps) {
           {AI_PROVIDER_OPTIONS.map((o) => {
             const isActive = settings.aiProvider === o.value;
             const hasToken =
-              settings.aiProviderSettings[o.value]?.token.trim().length > 0;
+              o.value === 'chatgpt' && settings.aiProviderSettings.chatgpt.useAccount
+                ? accountReady
+                : settings.aiProviderSettings[o.value]?.token.trim().length > 0;
             return (
               <button
                 key={o.value}
@@ -542,6 +551,54 @@ function AiPanel({ settings, onChange }: PanelProps) {
           )?.label}
         >
 
+      {isChatGpt && (
+        <fieldset className="share-methods__list chatgpt-mode">
+          <legend className="ai-panel__subhead-title">{t.settings.ai.account.modeTitle}</legend>
+          {([true, false] as const).map((account) => (
+            <label
+              key={String(account)}
+              className={`share-methods__item ${useAccount === account ? 'is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name="chatgpt-mode"
+                checked={useAccount === account}
+                onChange={() => patch({ useAccount: account })}
+              />
+              <span className="share-methods__name">
+                {account ? t.settings.ai.account.modeAccount : t.settings.ai.account.modeApiKey}
+              </span>
+              <span className="share-methods__status">
+                {account ? t.settings.ai.account.modeAccountCost : t.settings.ai.account.modeApiKeyCost}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {useAccount ? (
+        chatgpt && (
+          <div className="ai-panel__group">
+            <ChatGptAccount status={chatgpt} />
+            {accountReady && (
+              <div className="ai-panel__row">
+                <div className="ai-panel__row-label">
+                  <span className="ai-panel__row-icon">
+                    <CpuIcon />
+                  </span>
+                  {t.settings.ai.model}
+                </div>
+                <ChatGptModelSelect
+                  key={chatgpt.active?.id}
+                  value={current.accountModel ?? ''}
+                  onChange={(accountModel) => patch({ accountModel })}
+                />
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        <>
       {/* ----- 接続 (Token + Endpoint) — 現在選択中のプロバイダ専用 ----- */}
       <div className="ai-panel__subhead">
         <h4 className="ai-panel__subhead-title">
@@ -723,6 +780,8 @@ function AiPanel({ settings, onChange }: PanelProps) {
           {modelOptions && <AiModelSpecTable models={modelOptions} selected={model} />}
         </div>
       </div>
+        </>
+      )}
 
       {/* ----- ベースプロンプト（役割設定） ----- */}
       <div className="ai-panel__subhead">
@@ -2271,12 +2330,6 @@ function DropboxDetail({
       </ul>
     </>
   );
-}
-
-/** Electron が IPC のエラーに付ける前置きを外す */
-function ipcErrorMessage(err: unknown): string {
-  const text = err instanceof Error ? err.message : String(err);
-  return text.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, '');
 }
 
 /** 共有方法の選択と、選んだ方法の状態・手順 */

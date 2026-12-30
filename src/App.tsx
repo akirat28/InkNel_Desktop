@@ -8,6 +8,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { ipcErrorMessage } from './utils/ipcError';
 import { useSelectionContainment } from './utils/useSelectionContainment';
 import ActivityBar from './components/ActivityBar';
 import AiChatPanel, {
@@ -44,7 +45,8 @@ import {
   DEFAULT_SETTINGS,
   FONT_FAMILY_OPTIONS,
   FONT_SIZE_OPTIONS,
-  getActiveAiSettings,
+  aiConnection,
+  isAiConfigured,
   isTheme,
   parseSettings,
   reuseUnchangedSettings,
@@ -2778,8 +2780,7 @@ export default function App() {
   const runAiTransform = useCallback(
     async (action: AiAction) => {
       if (!activeId || aiBusy) return;
-      const aiActive = getActiveAiSettings(settings);
-      if (!aiActive.token.trim()) {
+      if (!isAiConfigured(settings)) {
         window.alert('設定 > AI でTokenを設定してください。');
         void window.api.openPreferencesWindow();
         return;
@@ -2818,10 +2819,7 @@ export default function App() {
         // ----- タイトル生成: 本文を AI に渡してタイトルだけを取得 -----
         if (action === 'generateTitleFromContent') {
           const generated = await window.api.ai.transform({
-            provider: settings.aiProvider,
-            token: aiActive.token,
-            endpoint: aiActive.endpoint,
-            model: aiActive.model,
+            ...aiConnection(settings),
             action,
             content: body,
           });
@@ -2877,10 +2875,7 @@ export default function App() {
 
         // ----- 本文整形系 -----
         const transformed = await window.api.ai.transform({
-          provider: settings.aiProvider,
-          token: aiActive.token,
-          endpoint: aiActive.endpoint,
-          model: aiActive.model,
+          ...aiConnection(settings),
           action,
           content: targetText,
         });
@@ -2964,7 +2959,7 @@ export default function App() {
           isBackground: snapshotNoteId !== activeId,
           payload: {
             kind: 'error',
-            message: err instanceof Error ? err.message : String(err),
+            message: ipcErrorMessage(err),
           },
           apply: () => {},
         });
@@ -3458,7 +3453,7 @@ export default function App() {
             summarizeDisabled={!activeId}
             summarizeBusy={aiBusy}
             aiChatOpen={aiChatOpen}
-            aiEnabled={getActiveAiSettings(settings).token.trim().length > 0}
+            aiEnabled={isAiConfigured(settings)}
             pinnedTabIds={pinnedTabIds}
             // 📍 表示は preview-tab モードのときだけ。
             // openNoteInNewTab=true(常に新規タブ) では preview の概念がないため、

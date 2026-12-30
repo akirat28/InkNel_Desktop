@@ -133,6 +133,15 @@ import {
   getDropboxStatus,
   runDropboxSync,
 } from './sync/dropbox';
+import { readSseEvents } from './ai/sse';
+import {
+  askChatGpt,
+  cancelChatGptLogin,
+  getChatGptModels,
+  getChatGptStatus,
+  loginChatGpt,
+  logoutChatGpt,
+} from './ai/chatgptAccount';
 import { countSharedNotes, listShareMethods, prepareShareFolder } from './sync/shareFolder';
 
 /** 画像 1 枚あたりの最大サイズ (バイト) */
@@ -141,6 +150,10 @@ const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024; // 100 MB
 /** AI へ送る本文の最大文字数。過大入力でアプリが固まるのを避ける。 */
 const MAX_AI_INPUT_CHARS = 160_000;
+/** API キーで使う AI の応答を待つ時間 */
+const AI_TIMEOUT_MS = 90_000;
+/** ChatGPT アカウントで使う時に、何も届かないまま待つ時間 */
+const AI_ACCOUNT_IDLE_MS = 180_000;
 
 /**
  * アプリの theme 設定 ('dark' | 'light' | 'beige' | その他) を Electron の
@@ -185,6 +198,8 @@ interface AiTransformInput {
   token: string;
   endpoint: string;
   model: string;
+  /** API キーではなく、ログイン中の ChatGPT アカウントを使う */
+  useAccount?: boolean;
   action: AiAction;
   content: string;
 }
@@ -206,6 +221,8 @@ interface AiChatInput {
   token: string;
   endpoint: string;
   model: string;
+  /** API キーではなく、ログイン中の ChatGPT アカウントを使う */
+  useAccount?: boolean;
   messages: AiChatMessage[];
   /** プロバイダ既定の system prompt の前に挿入するユーザー固有プロンプト */
   basePrompt?: string;
@@ -553,9 +570,23 @@ async function transformWithAi(input: AiTransformInput): Promise<string> {
   }
   const endpoint = input.endpoint.trim() || defaultAiEndpoint(provider);
   const model = resolveAiModel(provider, input.model);
+  const useAccount = usesChatGptAccount(input);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90_000);
+  const timer = setTimeout(
+    () => controller.abort(),
+    useAccount ? AI_ACCOUNT_IDLE_MS : AI_TIMEOUT_MS,
+  );
   try {
+    if (useAccount) {
+      const text = await askChatGpt({
+        model: input.model.trim(),
+        instructions: buildAiInstruction(input.action),
+        messages: [{ role: 'user', text: buildAiUserMessage(input.action, input.content) }],
+        signal: controller.signal,
+        onActivity: () => timer.refresh(),
+      });
+      return cleanAiOutput(text);
+    }
     if (provider === 'claudeCode') {
       return await callAnthropic(input, endpoint, model, controller.signal);
     }
@@ -573,11 +604,16 @@ async function transformWithAi(input: AiTransformInput): Promise<string> {
   }
 }
 
+function usesChatGptAccount(input: { provider: AiProvider; useAccount?: boolean }): boolean {
+  return input.provider === 'chatgpt' && input.useAccount === true;
+}
+
 function validateAiConnection(input: {
   provider: AiProvider;
   token: string;
   endpoint: string;
   model: string;
+  useAccount?: boolean;
 }): void {
   if (
     input.provider !== 'general' &&
@@ -587,7 +623,7 @@ function validateAiConnection(input: {
   ) {
     throw new Error('AIプロバイダの設定が不正です');
   }
-  if (!input.token.trim()) {
+  if (!usesChatGptAccount(input) && !input.token.trim()) {
     throw new Error('設定でAI接続用Tokenを入力してください');
   }
 }
@@ -744,36 +780,6 @@ function buildAnthropicChatContent(
       },
     })),
   ];
-}
-
-/**
- * Response.body から `data: ...\n\n` 形式の SSE フレームを 1 件ずつ yield する。
- * fetch が返す ReadableStream<Uint8Array> を UTF-8 デコードしてバッファし、
- * 空行で終わるイベント境界で分割する。
- */
-async function* readSseEvents(
-  body: NodeJS.ReadableStream | ReadableStream<Uint8Array> | null,
-): AsyncGenerator<string, void, void> {
-  if (!body) return;
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-  const reader =
-    (body as ReadableStream<Uint8Array>).getReader?.() ??
-    (body as unknown as { getReader: () => ReadableStreamDefaultReader<Uint8Array> }).getReader();
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    // SSE イベントは空行 (\n\n) で区切られる
-    let sepIdx: number;
-    while ((sepIdx = buffer.indexOf('\n\n')) >= 0) {
-      const rawEvent = buffer.slice(0, sepIdx);
-      buffer = buffer.slice(sepIdx + 2);
-      yield rawEvent;
-    }
-  }
-  buffer += decoder.decode();
-  if (buffer.length > 0) yield buffer;
 }
 
 async function chatWithOpenAiCompatible(
@@ -1148,8 +1154,28 @@ async function chatWithAi(
   if (requestId) {
     inflightChatControllers.set(requestId, controller);
   }
-  const timer = setTimeout(() => controller.abort(), 90_000);
+  const useAccount = usesChatGptAccount(input);
+  const timer = setTimeout(
+    () => controller.abort(),
+    useAccount ? AI_ACCOUNT_IDLE_MS : AI_TIMEOUT_MS,
+  );
   try {
+    if (useAccount) {
+      const images = getChatAttachments(input).map((a) => a.dataUrl);
+      const last = input.messages.length - 1;
+      return await askChatGpt({
+        model: input.model.trim(),
+        instructions: buildChatSystemPrompt(input),
+        messages: input.messages.map((m, i) => ({
+          role: m.role,
+          text: m.content,
+          ...(m.role === 'user' && i === last ? { images } : {}),
+        })),
+        signal: controller.signal,
+        onDelta: onChunk,
+        onActivity: () => timer.refresh(),
+      });
+    }
     if (input.provider === 'claudeCode') {
       return await chatWithAnthropic(
         input,
@@ -1176,11 +1202,11 @@ async function chatWithAi(
       onChunk,
     );
   } catch (err) {
+    // 中断すると、fetch は渡した reason (文字列) をそのまま投げる
+    if (controller.signal.reason === USER_ABORT_REASON) {
+      throw new Error('AIの処理を中断しました');
+    }
     if (err instanceof Error && err.name === 'AbortError') {
-      // ユーザー中断 vs タイムアウトの区別
-      if (controller.signal.reason === USER_ABORT_REASON) {
-        throw new Error('AIの処理を中断しました');
-      }
       throw new Error('AIの応答がタイムアウトしました');
     }
     throw err;
@@ -3024,6 +3050,15 @@ export function registerIpc(): void {
     if (typeof requestId !== 'string' || !requestId) return false;
     return abortChat(requestId);
   });
+
+  // ----- ChatGPT アカウント -----
+  ipcMain.handle('chatgpt:status', () => getChatGptStatus());
+  ipcMain.handle('chatgpt:login', (_e, accountId?: string, askConsent?: boolean) =>
+    loginChatGpt(accountId, askConsent === true),
+  );
+  ipcMain.handle('chatgpt:cancel-login', () => cancelChatGptLogin());
+  ipcMain.handle('chatgpt:logout', () => logoutChatGpt());
+  ipcMain.handle('chatgpt:models', () => getChatGptModels());
 
   /**
    * 任意の Web URL を取得して本文プレーンテキストに変換する。

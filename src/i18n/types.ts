@@ -231,6 +231,7 @@ export interface Locale {
     waitingResponse: string;
     emptyState: string;
     tokenNotSet: string;
+    usingChatGptPlan: string;
     notLoaded: string;
     saveAsNote: string;
     savingNote: string;
@@ -324,6 +325,32 @@ export interface Locale {
       fontSizeSuffix: string; // 「px」
     };
     ai: {
+      /** ChatGPT アカウントでの利用 */
+      account: {
+        modeTitle: string;
+        modeAccount: string;
+        modeAccountCost: string;
+        modeApiKey: string;
+        modeApiKeyCost: string;
+        desc: string;
+        login: string;
+        loginAs: string; // 「{{account}}」を差し込む
+        loginOther: string;
+        logout: string;
+        logoutUnconfirmed: string;
+        waiting: string;
+        cancel: string;
+        inUse: string;
+        expired: string;
+        notAllowed: string;
+        allow: string;
+        welcome: string;
+        gotIt: string;
+        billing: string;
+        manageUsage: string;
+        autoModel: string;
+        modelDesc: string;
+      };
       provider: string;
       connection: string;
       connectionStatusSet: string;

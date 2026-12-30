@@ -66,6 +66,10 @@ export interface AiProviderSettings {
    * system role として埋め込まれる。UI のチャット履歴には表示されない。
    */
   basePrompt: string;
+  /** API キーの代わりに、ログイン中の ChatGPT アカウントを使う (chatgpt のみ) */
+  useAccount?: boolean;
+  /** アカウントで使うモデル。空なら自動で選ぶ */
+  accountModel?: string;
 }
 
 /** すべてのプロバイダの既定値（空文字） */
@@ -86,6 +90,30 @@ export function getActiveAiSettings(s: AppSettings): AiProviderSettings {
       basePrompt: '',
     }
   );
+}
+
+/** ChatGPT を、API キーではなくアカウントで使う設定か */
+export function usesChatGptAccount(s: AppSettings): boolean {
+  return s.aiProvider === 'chatgpt' && s.aiProviderSettings.chatgpt.useAccount === true;
+}
+
+/** AI を使える設定か。アカウントのログイン切れは、送信した時に知らせる */
+export function isAiConfigured(s: AppSettings): boolean {
+  return usesChatGptAccount(s) || getActiveAiSettings(s).token.trim().length > 0;
+}
+
+/** AI を呼び出す時に渡す接続設定。アカウントを使う時は API キーと Endpoint を渡さない */
+export function aiConnection(s: AppSettings): {
+  provider: AiProvider;
+  token: string;
+  endpoint: string;
+  model: string;
+  useAccount?: boolean;
+} {
+  const { token, endpoint, model, accountModel } = getActiveAiSettings(s);
+  return usesChatGptAccount(s)
+    ? { provider: 'chatgpt', token: '', endpoint: '', model: accountModel ?? '', useAccount: true }
+    : { provider: s.aiProvider, token, endpoint, model };
 }
 
 /**
@@ -923,6 +951,10 @@ function parseAiProviderSettings(
               model: typeof vv.model === 'string' ? vv.model : '',
               basePrompt:
                 typeof vv.basePrompt === 'string' ? vv.basePrompt : '',
+              ...(vv.useAccount === true ? { useAccount: true } : {}),
+              ...(typeof vv.accountModel === 'string' && vv.accountModel
+                ? { accountModel: vv.accountModel }
+                : {}),
             };
           }
         }

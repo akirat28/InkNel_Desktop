@@ -9,6 +9,15 @@ import {
 } from '../src/settings';
 
 describe('parseSettings', () => {
+  test('ChatGPT アカウントの設定は、保存して読み直しても残る', () => {
+    const chatgpt = { token: '', endpoint: '', model: '', basePrompt: '', useAccount: true, accountModel: 'm' };
+    const { key, value } = settingToRecord('aiProviderSettings', {
+      ...DEFAULT_SETTINGS.aiProviderSettings,
+      chatgpt,
+    });
+    expect(parseSettings({ [key]: value }).aiProviderSettings.chatgpt).toEqual(chatgpt);
+  });
+
   test('空レコードからはすべて既定値を返す', () => {
     expect(parseSettings({})).toEqual(DEFAULT_SETTINGS);
   });

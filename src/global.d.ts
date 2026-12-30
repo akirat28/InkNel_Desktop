@@ -320,6 +320,8 @@ export interface AiTransformInput {
   token: string;
   endpoint: string;
   model: string;
+  /** API キーではなく、ログイン中の ChatGPT アカウントを使う */
+  useAccount?: boolean;
   action: AiAction;
   content: string;
 }
@@ -334,6 +336,8 @@ export interface AiChatInput {
   token: string;
   endpoint: string;
   model: string;
+  /** API キーではなく、ログイン中の ChatGPT アカウントを使う */
+  useAccount?: boolean;
   messages: AiChatMessage[];
   /**
    * 役割設定（ベースプロンプト）。空文字 or 未指定なら system プロンプトには
@@ -496,6 +500,31 @@ export interface PluginsApi {
   }): Promise<{ ok: boolean; skipped?: boolean; error?: string }>;
 }
 
+export interface ChatGptStatus {
+  /** 一度ログインしたことのあるアカウント。ログアウト後も残る */
+  accounts: Array<{ id: string; label: string }>;
+  /** 使用中のアカウント。ログアウト中は null */
+  active: { id: string; label: string } | null;
+  /** ログインが切れていて、使用中のアカウントにログインし直す必要がある */
+  needsLogin: boolean;
+  /** ChatGPT プランの利用を許可されているか */
+  planAllowed: boolean;
+  /** ブラウザでのログインを待っている */
+  loggingIn: boolean;
+}
+
+export interface ChatGptApi {
+  status(): Promise<ChatGptStatus>;
+  /** ブラウザでログインし、終わるまで待つ。accountId を省くと新しいアカウントになる */
+  login(accountId?: string, askConsent?: boolean): Promise<'first' | 'again' | 'cancelled'>;
+  cancelLogin(): Promise<void>;
+  /** OpenAI 側の取り消しまで確認できたら true */
+  logout(): Promise<boolean>;
+  /** 使用中のアカウントで使えるモデル */
+  models(): Promise<Array<{ slug: string; name: string }>>;
+  onStatus(callback: (status: ChatGptStatus) => void): () => void;
+}
+
 export interface DropboxStatus {
   /** この版に App key が組み込まれているか */
   configured: boolean;
@@ -588,6 +617,7 @@ export interface InkNelApi {
   ai: AiApi;
   web: WebApi;
   share: ShareApi;
+  chatgpt: ChatGptApi;
   dropbox: DropboxApi;
   plugins: PluginsApi;
 }
