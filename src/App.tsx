@@ -2680,16 +2680,24 @@ export default function App() {
     [activeNoteMeta, notesById],
   );
 
+  // アプリ内の AI が読めるのは、パスワードを解除したシークレットノートだけ
+  const { lockedSecretIds, openSecretIds } = useMemo(() => {
+    const ids = notes.filter((note) => note.secret).map((note) => note.id);
+    return {
+      lockedSecretIds: new Set(ids.filter((id) => !unlockedSecretIds.has(id))),
+      openSecretIds: new Set(ids.filter((id) => unlockedSecretIds.has(id))),
+    };
+  }, [notes, unlockedSecretIds]);
   const aiLinkedNotes = useMemo(
     () =>
       activeId
-        ? [...notesReadByAi(notes, activeId)].map(([id, from]) => ({
+        ? [...notesReadByAi(notes, activeId, lockedSecretIds)].map(([id, from]) => ({
             id,
             title: notesById.get(id)!.title,
             linkedFrom: from === activeId ? undefined : notesById.get(from)!.title,
           }))
         : [],
-    [notes, notesById, activeId],
+    [notes, notesById, activeId, lockedSecretIds],
   );
   // 連携元しか無いノートでも連携チェーンを開けるようにする
   const hasLinks = useMemo(
@@ -2787,6 +2795,10 @@ export default function App() {
       if (!isAiConfigured(settings)) {
         window.alert('設定 > AI でTokenを設定してください。');
         void window.api.openPreferencesWindow();
+        return;
+      }
+      if (lockedSecretIds.has(activeId)) {
+        setPasswordPurpose({ kind: 'view-secret', noteId: activeId });
         return;
       }
       if (isActiveLocked) {
@@ -2981,6 +2993,7 @@ export default function App() {
       handleBodyChange,
       isActiveLocked,
       locale,
+      lockedSecretIds,
       notes,
       scheduleMetaSave,
       settings,
@@ -3575,6 +3588,7 @@ export default function App() {
                       <LinkChainPanel
                         notes={notes}
                         activeId={activeId}
+                        lockedIds={lockedSecretIds}
                         onSelect={(id) => void selectNote(id)}
                         onClose={() => setLinkChainNoteId(null)}
                       />
@@ -3668,6 +3682,8 @@ export default function App() {
               noteTitle={activeNoteMeta?.title ?? ''}
               noteBody={body}
               activeId={activeId}
+              lockedSecretIds={lockedSecretIds}
+              openSecretIds={openSecretIds}
               linkedNotes={aiLinkedNotes}
               width={aiChatWidth}
               collapsed={!aiChatOpen}

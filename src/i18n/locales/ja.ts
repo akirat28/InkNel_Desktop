@@ -205,6 +205,9 @@ const ja: Locale = {
     stop: '停止',
     stopTitle: 'AI の処理を中断',
     hint: 'Enter で送信 / Shift+Enter で改行 / Esc で中断',
+    secretNotice: 'シークレットノートのパスワードが解除されていないため、題名と本文は AI に渡しません。サイドバーでノートを選ぶと解除できます。',
+    secretRewriteBlocked:
+      'シークレットノートの本文は AI に渡していないため、書き換えを取り消しました。',
     waitingResponse: '応答を待っています...',
     emptyState: 'ノートについてAIに相談できます。',
     tokenNotSet: '設定 > AI でTokenを設定するか、ChatGPT にログインしてください。',

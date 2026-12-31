@@ -228,6 +228,8 @@ export interface Locale {
     stop: string;
     stopTitle: string;
     hint: string;
+    secretNotice: string;
+    secretRewriteBlocked: string;
     waitingResponse: string;
     emptyState: string;
     tokenNotSet: string;

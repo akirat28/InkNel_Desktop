@@ -205,6 +205,9 @@ const en: Locale = {
     stop: 'Stop',
     stopTitle: 'Stop AI processing',
     hint: 'Enter to send / Shift+Enter for newline / Esc to stop',
+    secretNotice: 'This secret note is locked, so its title and text are not sent to the AI. Select it in the sidebar to unlock it.',
+    secretRewriteBlocked:
+      'The rewrite was cancelled because the AI has not seen the text of this secret note.',
     waitingResponse: 'Waiting for response…',
     emptyState: 'You can talk to AI about this note.',
     tokenNotSet: 'Set an API token or sign in to ChatGPT in Settings → AI.',

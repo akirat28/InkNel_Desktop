@@ -14,13 +14,15 @@ const MIN_SCALE = 0.8;
 interface Props {
   notes: NoteMeta[];
   activeId: string;
+  /** AI に渡さない、パスワード未解除のシークレットノート */
+  lockedIds: ReadonlySet<string>;
   onSelect: (id: string) => void;
   onClose: () => void;
 }
 
 /** ノートの位置と線の形を決める。 */
-function layout(notes: NoteMeta[], activeId: string) {
-  const graph = buildLinkGraph(notes, activeId);
+function layout(notes: NoteMeta[], activeId: string, lockedIds: ReadonlySet<string>) {
+  const graph = buildLinkGraph(notes, activeId, lockedIds);
   const byId = new Map(notes.map((note) => [note.id, note]));
   const rows = Math.max(1, ...graph.columns.map((column) => column.length));
   const inner = rows * (NODE_H + GAP_Y) - GAP_Y;
@@ -89,12 +91,12 @@ function layout(notes: NoteMeta[], activeId: string) {
 }
 
 /** 今のノートとつながっているノートを、連携の向きの矢印付きで図にする。 */
-export default function LinkChainPanel({ notes, activeId, onSelect, onClose }: Props) {
+export default function LinkChainPanel({ notes, activeId, lockedIds, onSelect, onClose }: Props) {
   const text = useT().linkChain;
   const panelRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  const { nodes, edges, width, height } = useMemo(() => layout(notes, activeId), [notes, activeId]);
+  const { nodes, edges, width, height } = useMemo(() => layout(notes, activeId, lockedIds), [notes, activeId, lockedIds]);
 
   // 全体が入るように縮小する。小さすぎて読めなくなる手前で止め、あとはスクロールで見る
   const [scale, setScale] = useState(1);

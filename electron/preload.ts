@@ -515,14 +515,18 @@ contextBridge.exposeInMainWorld('api', {
         messages: Array<{ role: 'user' | 'assistant'; content: string }>;
         basePrompt?: string;
         noteContext?: {
+          id: string | null;
           title: string;
           body: string;
           relatedNotes?: Array<{
+            id: string;
             title: string;
             body: string;
             /** 直接の連携先でない時の、連携元ノートの題名 */
             linkedFrom?: string;
           }>;
+          /** パスワードを解除してあり、AI に渡してよいシークレットノート */
+          unlockedSecretIds?: string[];
         };
         attachments?: Array<{
           kind: 'image';

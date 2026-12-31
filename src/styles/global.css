@@ -3453,6 +3453,13 @@ body.is-selection-contained .is-selection-root {
 }
 
 /* テキストエリア上の操作ヒント */
+.ai-chat__secret-note {
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--fg);
+}
+
 .ai-chat__hint {
   margin: 0;
   font-size: 10.5px;

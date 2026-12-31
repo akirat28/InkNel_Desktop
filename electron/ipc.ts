@@ -133,6 +133,7 @@ import {
   getDropboxStatus,
   runDropboxSync,
 } from './sync/dropbox';
+import { withoutLockedNotes, type AiNoteContext } from './ai/noteContext';
 import { readSseEvents } from './ai/sse';
 import {
   askChatGpt,
@@ -226,16 +227,7 @@ interface AiChatInput {
   messages: AiChatMessage[];
   /** プロバイダ既定の system prompt の前に挿入するユーザー固有プロンプト */
   basePrompt?: string;
-  noteContext?: {
-    title: string;
-    body: string;
-    relatedNotes?: Array<{
-      title: string;
-      body: string;
-      /** 直接の連携先でない時の、連携元ノートの題名 */
-      linkedFrom?: string;
-    }>;
-  };
+  noteContext?: AiNoteContext;
   /**
    * 「編集モード」フラグ。true の時のみ、AI にノート操作ディレクティブ
    * (create_note / append_to_current_note / rewrite_current_note) の出力を
@@ -712,7 +704,13 @@ function buildChatSystemPrompt(input: AiChatInput): string {
   const base = input.allowNoteActions
     ? baseCore + '\n' + actionInstructions
     : baseCore;
-  const context = input.noteContext;
+  const { context, hidden } = withoutLockedNotes(
+    input.noteContext,
+    (id) => getNote(id)?.secret === true,
+  );
+  if (hidden) {
+    return `${base}\n\n現在開いているノートは、パスワードが解除されていないシークレットノートのため、題名と本文は渡されていません。内容を推測せず、内容が必要な質問には、パスワードを解除すると読めることを伝えてください。rewrite_current_note は使わないでください。`;
+  }
   if (!context || (!context.title.trim() && !context.body.trim())) {
     return base;
   }

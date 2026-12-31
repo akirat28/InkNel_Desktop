@@ -3,7 +3,6 @@
 export interface LinkedNote {
   id: string;
   linkedNoteIds: string[];
-  secret?: boolean;
 }
 
 /** AI チャットがたどる連携の深さ (1 = 直接の連携先だけ) */
@@ -11,11 +10,17 @@ export const AI_LINK_DEPTH = 2;
 
 /**
  * AI チャットに本文を渡すノートを、近い順に返す。値はたどってきた連携元の ID。
+ * `lockedIds` (パスワード未解除のシークレットノート) は渡さず、開いているノートがそうなら何も渡さない。
  * 渡せる文字数には上限があり後ろから切り捨てられるので、直接の連携先を必ず先にする。
  */
-export function notesReadByAi(notes: readonly LinkedNote[], activeId: string): Map<string, string> {
+export function notesReadByAi(
+  notes: readonly LinkedNote[],
+  activeId: string,
+  lockedIds: ReadonlySet<string> = new Set(),
+): Map<string, string> {
   const byId = new Map(notes.map((note) => [note.id, note]));
   const parents = new Map<string, string>();
+  if (lockedIds.has(activeId)) return parents;
   let current = [activeId];
   for (let depth = 1; depth <= AI_LINK_DEPTH; depth++) {
     const next: string[] = [];
@@ -23,8 +28,8 @@ export function notesReadByAi(notes: readonly LinkedNote[], activeId: string): M
       for (const id of byId.get(from)?.linkedNoteIds ?? []) {
         const note = byId.get(id);
         if (!note || id === activeId || parents.has(id)) continue;
-        // 自分で直接連携していないシークレットノートを、知らないうちに外部へ送らない
-        if (note.secret && depth > 1) continue;
+        // その先もたどらない (連携元として題名が伝わるため)
+        if (lockedIds.has(id)) continue;
         parents.set(id, from);
         next.push(id);
       }
@@ -62,7 +67,11 @@ export interface LinkGraph {
 }
 
 /** 連携の向きを問わず、`activeId` からたどれるノートをすべて集める。 */
-export function buildLinkGraph(notes: readonly LinkedNote[], activeId: string): LinkGraph {
+export function buildLinkGraph(
+  notes: readonly LinkedNote[],
+  activeId: string,
+  lockedIds?: ReadonlySet<string>,
+): LinkGraph {
   const known = new Set(notes.map((note) => note.id));
   const outgoing = new Map<string, string[]>();
   const incoming = new Map<string, string[]>();
@@ -89,7 +98,7 @@ export function buildLinkGraph(notes: readonly LinkedNote[], activeId: string): 
     visit(incoming.get(id), column - 1);
   }
 
-  const readParents = notesReadByAi(notes, activeId);
+  const readParents = notesReadByAi(notes, activeId, lockedIds);
   const edges: LinkGraphEdge[] = [];
   const pairs = new Set<string>();
   for (const from of columnOf.keys()) {

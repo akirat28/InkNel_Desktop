@@ -28,6 +28,10 @@ interface Props {
   noteBody: string;
   /** 現在開いているノートの ID。未選択時は null。append アクションの宛先 */
   activeId: string | null;
+  /** パスワード未解除のシークレットノート。題名も本文も AI に渡さない */
+  lockedSecretIds: ReadonlySet<string>;
+  /** パスワードを解除したシークレットノート。AI に渡してよい */
+  openSecretIds: ReadonlySet<string>;
   /** 本文を AI に渡すノート (近い順)。`linkedFrom` は 2 つ先のノートの連携元の題名 */
   linkedNotes: { id: string; title: string; linkedFrom?: string }[];
   width: number;
@@ -179,6 +183,8 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** このやり取りで AI に渡したノート。後で見えない状態になったら、履歴として送らない */
+  sentNoteIds?: string[];
   /**
    * 編集モードでこの応答がノート (append / rewrite) を変更した場合の
    * 直前スナップショット。「戻す」ボタンが押された / チャットが進んだら
@@ -341,6 +347,8 @@ export default function AiChatPanel({
   noteTitle,
   noteBody,
   activeId,
+  lockedSecretIds,
+  openSecretIds,
   linkedNotes,
   width,
   collapsed = false,
@@ -353,6 +361,9 @@ export default function AiChatPanel({
 }: Props) {
   const t = useT();
   const chatgpt = useChatGptStatus();
+  const noteIsLocked = activeId !== null && lockedSecretIds.has(activeId);
+  const noteIsLockedRef = useRef(noteIsLocked);
+  noteIsLockedRef.current = noteIsLocked;
   const [draft, setDraft] = useState(initialState?.draft ?? '');
   // チャットモード: 普通の会話のみ。ノートには触らない。
   // 編集モード: AI に create_note / append_to_current_note / rewrite_current_note
@@ -577,9 +588,11 @@ export default function AiChatPanel({
             ),
           ].join('\n')
         : text;
+    const sentNoteIds =
+      activeId && !noteIsLocked ? [activeId, ...linkedNotes.map((n) => n.id)] : [];
     const nextMessages: ChatMessage[] = [
       ...messages,
-      { id: `u-${now}`, role: 'user', text: visibleUserText },
+      { id: `u-${now}`, role: 'user', text: visibleUserText, sentNoteIds },
     ];
     setMessages(nextMessages);
     // 履歴に追加（直前と同じ内容は重複追加しない）
@@ -609,7 +622,7 @@ export default function AiChatPanel({
     // 中間状態を作ってしまう) ので一括クリアして「戻す」ボタンを消す。
     setMessages((current) => [
       ...current.map((m) => (m.undo ? { ...m, undo: undefined } : m)),
-      { id: placeholderId, role: 'assistant', text: '' },
+      { id: placeholderId, role: 'assistant', text: '', sentNoteIds },
     ]);
     // ディレクティブを正確にパースするために raw 蓄積も保持
     let rawAccum = '';
@@ -629,6 +642,7 @@ export default function AiChatPanel({
     try {
       const relatedNotes = await Promise.all(
         linkedNotes.map(async (note) => ({
+          id: note.id,
           title: note.title || '無題',
           body: await window.api.notes.readBody(note.id),
           linkedFrom: note.linkedFrom,
@@ -705,10 +719,13 @@ export default function AiChatPanel({
           ? settings.aiEditHistoryTurns
           : settings.aiChatHistoryTurns;
       const messageLimit = Math.max(2, turnLimit * 2);
+      const sendableMessages = nextMessages.filter(
+        (m) => !m.sentNoteIds?.some((id) => lockedSecretIds.has(id)),
+      );
       const trimmedMessages =
-        nextMessages.length > messageLimit
-          ? nextMessages.slice(-messageLimit)
-          : nextMessages;
+        sendableMessages.length > messageLimit
+          ? sendableMessages.slice(-messageLimit)
+          : sendableMessages;
       const response = await window.api.ai.chat(
         {
           ...aiConnection(settings),
@@ -721,9 +738,11 @@ export default function AiChatPanel({
           })),
           ...(basePrompt ? { basePrompt } : {}),
           noteContext: {
-            title: noteTitle,
-            body: noteBody,
+            id: activeId,
+            title: noteIsLocked ? '' : noteTitle,
+            body: noteIsLocked ? '' : noteBody,
             relatedNotes,
+            unlockedSecretIds: [...openSecretIds],
           },
           attachments: attachments
             .filter((a) => a.kind === 'image' && a.dataUrl)
@@ -785,6 +804,18 @@ export default function AiChatPanel({
                   id: `e-${Date.now()}`,
                   role: 'assistant',
                   text: '書き換え対象のノートが選択されていません。',
+                },
+              ]);
+              continue;
+            }
+            if (noteIsLocked || noteIsLockedRef.current) {
+              // AI は本文を見ていないので、書き換えると元の内容が失われる
+              setMessages((current) => [
+                ...current,
+                {
+                  id: `e-${Date.now()}`,
+                  role: 'assistant',
+                  text: t.aiChat.secretRewriteBlocked,
                 },
               ]);
               continue;
@@ -942,7 +973,8 @@ export default function AiChatPanel({
       const body = buildMarkdownFromMessages(
         messages.map((m) => ({ role: m.role, text: m.text })),
         getActiveModelName(settings),
-        noteTitle,
+        // 会話のノートは AI アプリからも読めるので、シークレットノートの題名を残さない
+        activeId && (noteIsLocked || openSecretIds.has(activeId)) ? '' : noteTitle,
       );
       const created = await window.api.notes.create({
         title,
@@ -1276,6 +1308,11 @@ export default function AiChatPanel({
             {t.aiChat.modeEdit}
           </button>
         </div>
+        {noteIsLocked && (
+          <p className="ai-chat__secret-note" role="note">
+            {t.aiChat.secretNotice}
+          </p>
+        )}
         <p className="ai-chat__hint" aria-live="polite">
           {chatMode === 'edit' ? t.aiChat.modeEditHint : t.aiChat.modeChatHint}
         </p>

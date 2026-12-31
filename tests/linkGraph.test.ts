@@ -70,8 +70,10 @@ describe('notesReadByAi', () => {
     expect([...notesReadByAi(notes('a>b,c b>a,c c>b'), 'a').keys()]).toEqual(['b', 'c']);
   });
 
-  it('passes a secret note only when it is linked directly', () => {
-    const list = notes('a>b,s b>t s>u t u').map((note) => ({ ...note, secret: ['s', 't'].includes(note.id) }));
-    expect([...notesReadByAi(list, 'a').keys()]).toEqual(['b', 's', 'u']);
+  it('never passes a locked note nor follows its links', () => {
+    const list = notes('a>b,s b>t s>u t u');
+    expect([...notesReadByAi(list, 'a', new Set(['s', 't'])).keys()]).toEqual(['b']);
+    expect([...notesReadByAi(list, 's', new Set(['s', 't'])).keys()]).toEqual([]);
+    expect([...notesReadByAi(list, 'a', new Set(['t'])).keys()]).toEqual(['b', 's', 'u']);
   });
 });
