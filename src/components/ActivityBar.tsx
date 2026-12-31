@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../i18n';
+import UpdateNotice from './UpdateNotice';
 import { getEnabledPlugins } from '../plugins/registry';
 import { subscribeRuntimePlugins } from '../plugins/runtimeLoader';
 
@@ -232,6 +233,7 @@ export default function ActivityBar({
           {/* 進捗リング導入後はアイコンのスピンは廃止。状態は外周リングで表現する。 */}
           <HddIcon spinning={false} />
         </IconButton>
+        <UpdateNotice />
         <IconButton label={t.activity.settings} onClick={onOpenSettings}>
           <SettingsIcon />
         </IconButton>

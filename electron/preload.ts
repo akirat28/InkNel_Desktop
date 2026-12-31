@@ -616,6 +616,23 @@ contextBridge.exposeInMainWorld('api', {
     },
   },
 
+  update: {
+    get(): Promise<unknown> {
+      return ipcRenderer.invoke('update:get');
+    },
+    open(target: 'download' | 'notes'): Promise<void> {
+      return ipcRenderer.invoke('update:open', target);
+    },
+    skip(): Promise<void> {
+      return ipcRenderer.invoke('update:skip');
+    },
+    onChanged(callback: (update: unknown) => void): () => void {
+      const handler = (_e: Electron.IpcRendererEvent, update: unknown) => callback(update);
+      ipcRenderer.on('update:changed', handler);
+      return () => ipcRenderer.removeListener('update:changed', handler);
+    },
+  },
+
   dropbox: {
     status(): Promise<unknown> {
       return ipcRenderer.invoke('dropbox:status');

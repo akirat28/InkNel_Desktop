@@ -38,6 +38,13 @@ const en: Locale = {
     settings: 'Settings',
     barLabel: 'Activity bar',
   },
+  update: {
+    title: 'v{{version}} is available',
+    desc: 'Download it and replace the current app. Your notes stay as they are.',
+    download: 'Download',
+    notes: 'See what changed',
+    skip: 'Skip this version',
+  },
   sidebar: {
     files: 'Files',
     search: 'Search',
@@ -264,6 +271,10 @@ const en: Locale = {
       subEditor: 'Editor',
       subTabs: 'Tabs & note list',
       subHistory: 'Search & history',
+      subUpdate: 'Updates',
+      autoUpdateCheck: 'Check for new versions automatically',
+      autoUpdateCheckDesc:
+        'Checks the official site after launch and once a day. When a new version is available, an icon appears at the bottom left. Your notes are never sent.',
       theme: 'Theme',
       themeDesc:
         'Switch the overall color theme.',

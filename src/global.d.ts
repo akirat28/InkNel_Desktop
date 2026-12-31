@@ -3,6 +3,7 @@
  */
 
 import type { NoteMeta } from '../electron/db/notes';
+import type { AppUpdate } from './utils/appUpdate';
 
 export type { NoteMeta };
 
@@ -607,6 +608,16 @@ export interface ShareApi {
   onProgress(callback: (ev: ShareSyncProgress) => void): () => void;
 }
 
+export interface UpdateApi {
+  /** 案内する新しいバージョン。なければ null */
+  get(): Promise<AppUpdate | null>;
+  /** ダウンロード、または変更内容のページをブラウザで開く */
+  open(target: 'download' | 'notes'): Promise<void>;
+  /** 今の新しいバージョンは通知しない。次のバージョンは通知する */
+  skip(): Promise<void>;
+  onChanged(callback: (update: AppUpdate | null) => void): () => void;
+}
+
 export interface InkNelApi {
   onOpenPreferences(callback: () => void): () => void;
   openPreferencesWindow(): Promise<void>;
@@ -649,6 +660,7 @@ export interface InkNelApi {
   chatgpt: ChatGptApi;
   mcp: McpApi;
   dropbox: DropboxApi;
+  update: UpdateApi;
   plugins: PluginsApi;
 }
 

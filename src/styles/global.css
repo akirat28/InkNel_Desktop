@@ -346,6 +346,85 @@ body.is-selection-contained .is-selection-root {
   border-radius: 4px;
 }
 
+/* 新しいバージョンの案内 */
+.update-notice__dot {
+  position: absolute;
+  top: 9px;
+  right: 11px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f08c2e;
+  border: 2px solid var(--bg-deep);
+  box-sizing: content-box;
+}
+
+.update-notice {
+  position: fixed;
+  left: 56px;
+  bottom: 36px;
+  z-index: 200;
+  width: 260px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-elevated);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.update-notice__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.update-notice__desc {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--fg-muted);
+}
+
+.update-notice__btn {
+  height: 30px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.update-notice__btn:hover {
+  background: var(--hover-strong);
+}
+
+.update-notice__btn--primary {
+  color: #fff;
+  background: #1f6fb5;
+  border-color: transparent;
+}
+
+.update-notice__btn--primary:hover {
+  background: #1a5f9c;
+}
+
+.update-notice__btn--quiet {
+  color: var(--fg-muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.update-notice__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* 共有ボタン / 要約ボタン等: 処理中はアイコンを回転 */
 .activity__icon--spinning {
   animation: activity-share-spin 1.2s linear infinite;

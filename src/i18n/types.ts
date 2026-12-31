@@ -55,6 +55,13 @@ export interface Locale {
     barLabel: string; // nav の aria-label
   };
 
+  update: {
+    title: string; // {{version}}
+    desc: string;
+    download: string;
+    notes: string;
+    skip: string;
+  };
   sidebar: {
     files: string;
     search: string;
@@ -286,6 +293,9 @@ export interface Locale {
       subEditor: string;
       subTabs: string;
       subHistory: string;
+      subUpdate: string;
+      autoUpdateCheck: string;
+      autoUpdateCheckDesc: string;
       theme: string;
       themeDesc: string;
       themeDark: string;

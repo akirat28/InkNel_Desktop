@@ -75,5 +75,6 @@ main (ESM)、preload (CJS)、renderer に加えて、`electron/mcp/server.ts` �
 
 ## 注意
 
-- 公式サイトは `https://inknel.craift-tek.com` です。旧ドメイン `inknel.ary-ap.com` は転送用で、更新確認 (`electron/main.ts` の `VERSION_JSON_URL`) がまだ使っています。
+- 公式サイトは `https://inknel.craift-tek.com` です。旧ドメイン `inknel.ary-ap.com` は転送用で、v0.11.3 以前の更新確認が使っています。
+- 更新確認 (`electron/updateCheck.ts`) は、公式サイトの `version.json` と GitHub Releases の URL だけを受け付けます。配布場所を変える時は `src/utils/appUpdate.ts` も直してください。
 - バージョンは `package.json` が正です。README、`AGENTS.md`、`docs/` には古い番号が残っています。

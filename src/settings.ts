@@ -301,6 +301,8 @@ export interface AppSettings {
   historyEnabled: boolean;
   /** カレンダー機能を有効化するか。ON のときアクティビティバーに「カレンダー」ボタンを表示 */
   calendarEnabled: boolean;
+  /** 新しいバージョンを自動で確認し、アクティビティバーで知らせるか */
+  autoUpdateCheck: boolean;
   /** ノート行のケバブボタンの表示 */
   noteKebabVisibility: SidebarItemVisibility;
   /** フォルダ行のケバブボタンの表示 */
@@ -413,6 +415,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   searchHistoryLimit: 100,
   historyEnabled: false,
   calendarEnabled: true,
+  autoUpdateCheck: true,
   noteKebabVisibility: 'hover',
   folderKebabVisibility: 'hover',
   folderCountVisibility: 'always',
@@ -514,6 +517,7 @@ export function parseSettings(raw: Record<string, string>): AppSettings {
       raw['history.enabled'],
       DEFAULT_SETTINGS.historyEnabled,
     ),
+    autoUpdateCheck: parseBool(raw['update.autoCheck'], DEFAULT_SETTINGS.autoUpdateCheck),
     calendarEnabled: parseBool(
       raw['calendar.enabled'],
       DEFAULT_SETTINGS.calendarEnabled,
@@ -672,6 +676,8 @@ export function settingToRecord<K extends keyof AppSettings>(
       return { key: 'search.historyLimit', value: String(value) };
     case 'historyEnabled':
       return { key: 'history.enabled', value: String(value) };
+    case 'autoUpdateCheck':
+      return { key: 'update.autoCheck', value: String(value) };
     case 'calendarEnabled':
       return { key: 'calendar.enabled', value: String(value) };
     case 'noteKebabVisibility':

@@ -38,6 +38,13 @@ const ja: Locale = {
     settings: '設定',
     barLabel: 'アクティビティバー',
   },
+  update: {
+    title: 'v{{version}} が公開されました',
+    desc: 'ダウンロードして、今のアプリと入れ替えてください。ノートはそのまま残ります。',
+    download: 'ダウンロード',
+    notes: '変更内容を見る',
+    skip: 'この版は通知しない',
+  },
   sidebar: {
     files: 'ファイル',
     search: '検索',
@@ -264,6 +271,10 @@ const ja: Locale = {
       subEditor: 'エディタ',
       subTabs: 'タブ・ノート一覧',
       subHistory: '検索と履歴',
+      subUpdate: 'アップデート',
+      autoUpdateCheck: '新しいバージョンを自動で確認',
+      autoUpdateCheckDesc:
+        '起動後と 1 日 1 回、公式サイトで最新版を確認します。新しい版があると、左下にアイコンを表示します。ノートの内容は送りません。',
       theme: 'テーマ',
       themeDesc:
         'UI 全体の配色を切り替えます。',

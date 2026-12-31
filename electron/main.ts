@@ -4,7 +4,6 @@ import {
   dialog,
   ipcMain,
   Menu,
-  net,
   screen,
   shell,
   type MenuItemConstructorOptions,
@@ -19,6 +18,7 @@ import { ATTACHMENT_FILENAME_PATTERN } from './storage/attachmentsFiles';
 import { registerIpc } from './ipc';
 import { startDropboxSync } from './sync/dropbox';
 import { startMcp } from './mcp/bridge';
+import { fetchUpdate, startUpdateCheck, visibleUpdate } from './updateCheck';
 import {
   registerInknelImagePrivileged,
   handleInknelImageProtocol,
@@ -146,23 +146,6 @@ function hardenWindowNavigation(win: BrowserWindow): void {
 
 // ヘルプメニューから開く公式ホームページ URL
 const HOMEPAGE_URL = 'https://inknel.craift-tek.com/';
-// バージョン情報 JSON の URL（下記スキーマを想定）:
-//   {
-//     "version": "0.1.8",
-//     "downloads": {
-//       "mac": "https://inknel.ary-ap.com/downloads/InkNel-0.1.8-arm64.dmg",
-//       "win": "https://inknel.ary-ap.com/downloads/InkNel-0.1.8-win.zip"
-//     }
-//   }
-const VERSION_JSON_URL = 'https://inknel.ary-ap.com/version.json';
-
-interface VersionInfo {
-  version: string;
-  downloads?: {
-    mac?: string;
-    win?: string;
-  };
-}
 
 // macOS のアプリメニュー名はバンドルの CFBundleName から決まるが、
 // 開発中（unpackaged）は app.setName() を whenReady より前に呼ぶことで上書きできる。
@@ -200,18 +183,6 @@ function sendToRenderer(channel: string, ...args: unknown[]): void {
   }
 }
 
-/** セマンティックバージョン文字列 "x.y.z" の比較。a > b なら正、a < b なら負。 */
-function compareVersion(a: string, b: string): number {
-  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
-  const len = Math.max(pa.length, pb.length);
-  for (let i = 0; i < len; i++) {
-    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (diff !== 0) return diff;
-  }
-  return 0;
-}
-
 /**
  * 公式サイトの version.json から最新バージョンを取得して現在のバージョンと比較し、
  * 新しいバージョンがあれば OS に応じたダウンロードリンクを提示する。
@@ -224,36 +195,22 @@ async function checkForUpdates(): Promise<void> {
       : dialog.showMessageBox(opts);
   const current = app.getVersion();
   try {
-    const response = await net.fetch(VERSION_JSON_URL, {
-      redirect: 'follow',
-      cache: 'no-store',
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const data = (await response.json()) as VersionInfo;
-    if (typeof data?.version !== 'string') {
-      throw new Error('version.json の形式が不正です');
-    }
-    const latest = data.version;
+    const update = await fetchUpdate();
+    sendToRenderer('update:changed', visibleUpdate());
 
-    if (compareVersion(current, latest) >= 0) {
+    if (!update) {
       await showBox({
         type: 'info',
         title: 'バージョン確認',
         message: '最新です',
-        detail: `現在のバージョン: ${current}\n公開中の最新: ${latest}`,
+        detail: `現在のバージョン: ${current}`,
         buttons: ['OK'],
         defaultId: 0,
       });
       return;
     }
 
-    // OS に応じたダウンロード URL を選ぶ（無ければホームページへフォールバック）
-    const platformKey: 'mac' | 'win' =
-      process.platform === 'darwin' ? 'mac' : 'win';
-    const downloadUrl = data.downloads?.[platformKey] ?? HOMEPAGE_URL;
-
+    const { version: latest, downloadUrl } = update;
     const result = await showBox({
       type: 'info',
       title: '新しいバージョンがあります',
@@ -883,6 +840,7 @@ app.whenReady().then(() => {
   registerIpc();
   startDropboxSync();
   startMcp();
+  startUpdateCheck((update) => sendToRenderer('update:changed', update));
   ipcMain.handle('preferences:open-window', () => openPreferencesWindow());
   ipcMain.handle('pdf:open-window', (_event, filename: string, title: string) => openPdfWindow(filename, title));
   ipcMain.on(

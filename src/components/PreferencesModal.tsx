@@ -1539,6 +1539,28 @@ function GeneralPanel({ settings, onChange }: PanelProps) {
         </select>
       </div>
       </section>
+
+      <section className="prefs__subsection">
+      <h4 className="prefs__subsection-title">
+        {t.settings.general.subUpdate}
+      </h4>
+
+      <div className="prefs__field">
+        <div className="prefs__field-main">
+          <label className="prefs__field-label">
+            {t.settings.general.autoUpdateCheck}
+          </label>
+          <p className="prefs__field-desc">
+            {t.settings.general.autoUpdateCheckDesc}
+          </p>
+        </div>
+        <ToggleSwitch
+          checked={settings.autoUpdateCheck}
+          onChange={(v) => onChange('autoUpdateCheck', v)}
+          ariaLabel={t.settings.general.autoUpdateCheck}
+        />
+      </div>
+      </section>
     </div>
   );
 }
