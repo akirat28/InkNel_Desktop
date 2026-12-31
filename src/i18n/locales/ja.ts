@@ -120,6 +120,16 @@ const ja: Locale = {
       syncFailed: '同期に失敗しました',
     },
     okMessage: '書き出し {{saved}} 件 / 取り込み {{imported}} 件',
+    dropboxHelp:
+      'アプリを開いている間は約 30 秒ごとに自動で同期します。すぐに反映したいときは「今すぐ同期」を押してください。',
+    notShared: {
+      title: 'ほかの端末と共有していません',
+      desc: 'ノートはこのパソコンだけに保存しています。共有するには、設定の「データ共有」で共有方法を選んでください。おすすめは Dropbox です。',
+    },
+    openSettings: '設定を開く',
+  },
+  passwordDialog: {
+    defaultHint: '初期パスワードは{{password}}です',
   },
   footer: {
     chars: '{{count}} 文字',
@@ -530,6 +540,11 @@ const ja: Locale = {
       inputFontSizeLabel: '入力欄テキストサイズ',
       inputFontSizeDesc:
         'AI チャットの入力テキストボックスのフォントサイズ (px)。プロバイダ共通設定。',
+      historyLabel: '履歴ターン数',
+      historyOption: '{{level}}（チャット {{chat}} / 編集 {{edit}}）',
+      historyLevels: { low: '低', medium: '中', high: '高' },
+      historyDesc:
+        'AI に送る会話履歴の量です。質問と回答の 1 往復を 1 ターンと数えます。多いほど前の話を踏まえて答えますが、利用量（トークン）も増えます。',
     },
     codeBlock: {
       displayOptions: '表示オプション',
@@ -572,33 +587,32 @@ const ja: Locale = {
     share: {
       title: '共有方法',
       none: 'このパソコンのみ',
+      recommended: 'おすすめ',
+      recommendTitle: '一番のおすすめは「Dropbox」です',
+      recommendDesc:
+        'InkNel が Dropbox と直接やり取りするので、編集は数秒後に送られ、ほかの端末の変更も約 30 秒ごとに取り込まれます。iCloud Drive や Google Drive などのネットワークドライブは、同期を各サービスのアプリに任せるため、始まるのが遅れたり、終わるまで時間がかかったりして、ノートが古いまま表示されることがあります。',
       noneDesc: '共有せず、アプリ内の既定フォルダに保存します。',
-      cloudDesc: '{{service}} の「InkNel」フォルダに保存します。',
-      other: 'その他のフォルダ',
-      otherDesc: 'NAS など、自分で選んだフォルダに保存します。',
-      current: '使用中',
-      available: '利用できます',
-      notFound: '未検出',
-      folder: '保存先になるフォルダ',
-      connect: '{{service}} で共有する',
-      connectNone: '共有をやめる',
-      chooseFolder: 'フォルダを選ぶ',
-      install: '{{service}} を入手',
-      recheck: '再検出',
+      network: 'ネットワークドライブ',
+      networkDesc:
+        'iCloud Drive、Google Drive、NAS などのネットワークドライブを、ノートの保存先に割り当てます。',
+      slowHint:
+        'ネットワークドライブは、同期の開始が遅れたり、時間がかかったりすることがあります。複数の端末で使うなら Dropbox をおすすめします。',
+      assign: '{{service}} に割り当てる',
+      assigned: '割り当て中のフォルダ',
+      assignedTo: '{{service}} に割り当て中',
+      driveNotFound: '{{service}}（未検出）',
+      chooseDrive: 'ほかのネットワークドライブを選ぶ',
       notFoundHint:
-        '{{service}} のフォルダが見つかりません。パソコン用のアプリを設定してから「再検出」を押してください。設定済みなのに見つからない場合は「その他のフォルダ」から選べます。',
+        '「未検出」のサービスは、パソコン用のアプリを設定してから「再検出」を押してください。設定済みなのに見つからない場合は「ほかのネットワークドライブを選ぶ」からフォルダを指定できます。',
+      current: '使用中',
+      connectNone: '共有をやめる',
+      recheck: '再検出',
       failed: '共有方法の変更に失敗しました',
       ownTitle: '自分の別のパソコンと共有する',
       ownSteps: [
-        'このパソコンに {{service}} のアプリを入れてサインインし、上のボタンで共有を始めます。',
-        '別のパソコンでも同じアカウントでサインインし、「InkNel」フォルダの同期が終わるまで待ちます。',
-        '別のパソコンの InkNel でもこの画面を開き、同じ共有方法を選びます。',
-      ],
-      othersTitle: 'ほかの人と共有する',
-      othersSteps: [
-        'Dropbox で「InkNel」フォルダを右クリックし、相手を「編集可能」で招待します。',
-        '相手は招待を受けて、フォルダを自分の Dropbox に追加します。',
-        '相手の InkNel でもこの画面を開き、Dropbox を選びます。',
+        '上のボタンで、使うネットワークドライブを割り当てます。',
+        '別のパソコンでも同じネットワークドライブを使えるようにし、フォルダの同期が終わるまで待ちます。',
+        '別のパソコンの InkNel でもこの画面を開き、「ネットワークドライブ」で同じフォルダを割り当てます。',
       ],
       notesTitle: '共有する前に',
       notes: [
@@ -606,7 +620,7 @@ const ja: Locale = {
         '保護・シークレットのノートも暗号化されません。フォルダを開ける人は、パスワードなしで内容を読めます。',
         'ほかのパソコンの変更は、InkNel の起動時か、サイドバーの「保存先と同期」を実行したときに取り込まれます。',
         '同じノートを同時に編集しないでください。競合してできた別ファイルは InkNel に表示されません。',
-        '「InkNel」フォルダは、オフラインでも使える設定にしておくと安定します。',
+        '割り当てたフォルダは、オフラインでも使える設定にしておくと安定します。',
       ],
       confirmTitle: '{{service}} に切り替えますか?',
       confirmMerge:
@@ -614,7 +628,6 @@ const ja: Locale = {
       confirmCopy: '手元のノート・画像・添付ファイルをこのフォルダにコピーします。元のファイルは残ります。',
       keepLocal: '手元のノートも合わせて切り替える',
       replaceLocal: '手元のノートを消して、このフォルダのノートだけを使う',
-      dropboxFolder: 'Dropbox（フォルダ）',
       switchFirst: '先に「このパソコンのみ」に切り替えて再起動すると、ログインできます。',
     },
     dropbox: {
@@ -648,7 +661,6 @@ const ja: Locale = {
         'アプリを開いている間は約 30 秒ごとに同期します。編集は数秒後に送られます。',
         '同じノートを 2 台で同時に編集すると、新しい方を残し、もう片方も「(競合)」の付いたノートとして残します。',
         '保護・シークレットのノートも暗号化されません。Dropbox のアカウントに入れる人は内容を読めます。',
-        '「Dropbox（フォルダ）」とは保存される場所が違うため、混ぜて使うと同期されません。',
       ],
     },
     storage: {
@@ -657,7 +669,7 @@ const ja: Locale = {
       pillDefault: '既定',
       cardTitle: 'ノート / 画像 / 添付ファイルの保存場所',
       cardDesc:
-        '既定では OS のアプリデータ領域 (userData) に保存されます。iCloud Drive や Dropbox / Google Drive のフォルダを選べば、OS の同期クライアントが他端末と自動同期します。',
+        '既定では OS のアプリデータ領域 (userData) に保存されます。ほかの端末と共有するときは、下の「共有方法」から選んでください。',
       pathConfigured: '設定値',
       pathResolved: '実際の保存先',
       defaultUserdata: '既定（アプリ内 userData）',
@@ -752,29 +764,35 @@ const ja: Locale = {
       failed: 'リストアに失敗しました',
     },
     reset: {
-      title: 'DB の初期化',
-      bannerTitle: 'DB のノート・フォルダを削除します',
+      title: '初期化',
+      bannerTitle: 'インストール直後の状態に戻します',
       bannerDesc:
-        'DB に登録されているノートとフォルダが削除され、アプリが再起動します。設定 (保存先パス・AI トークン・テーマ等) と保存先フォルダの .md / 画像 / 添付ファイルは残ります。',
+        '共有方法を「このパソコンのみ」に変え、設定をすべて解除してから、このパソコンのノートをすべて消します。元に戻せないので、必要なノートは先に「バックアップ」で保存してください。',
       willBeDeleted: '削除されるもの',
       willRemain: '残るもの',
-      delDbNotes: 'ノート一覧（DB）',
-      delFolders: 'フォルダ構造（DB）',
-      keepMdFiles: '保存先フォルダの .md ファイル',
-      keepMedia: '画像・添付ファイル',
-      keepAppSettings: 'アプリ設定（保存先・AI トークン・テーマなど）',
-      keepPlugins: 'ダウンロードしたプラグイン',
+      deletedItems: [
+        'このパソコンのノートとフォルダ（ゴミ箱を含む）',
+        'このパソコンの画像・添付ファイル',
+        'すべての設定（パスワード、AI のトークン、テーマなど）',
+        'Dropbox と ChatGPT のログイン',
+        'ダウンロードしたプラグイン',
+      ],
+      keptItems: [
+        '共有フォルダや Dropbox にあるノート（もう一度共有すると取り込まれます）',
+        'ほかの端末のノート',
+        '保存済みのバックアップ',
+        'AI アプリ側の InkNel の登録（利用の許可はオフになります）',
+      ],
       confirmHeading: '確認',
       confirmInstructions:
         '実行を確定するには {{word}} と入力してください',
       confirmInputWord: '初期化',
-      confirmHint:
-        '再起動後はサイドバーの「同期」ボタンで保存先フォルダから取り込み直せます。',
+      confirmHint: '完了するとアプリが再起動し、ノートがない状態で始まります。',
       executeBtn: '初期化を実行',
       executingBtn: '初期化中…',
       confirmDialog:
-        '本当に DB を初期化しますか？\n\nDB のノートとフォルダが削除され、アプリが再起動します。\n\n設定 (保存先・AI トークン等) と保存先フォルダの .md / 画像 / 添付は残るので、再起動後に「同期」で取り込み直せます。',
-      failed: '初期化に失敗しました',
+        '本当に初期化しますか？\n\nこのパソコンのノート、画像、添付ファイルと、すべての設定が消えます。元に戻せません。\n\n共有フォルダや Dropbox、ほかの端末のノートは消えません。',
+      failed: '初期化を完了できませんでした',
     },
     about: {
       title: 'ライセンス',

@@ -313,7 +313,7 @@ contextBridge.exposeInMainWorld('api', {
 
   app: {
     /**
-     * アプリの完全初期化（DB / 保存先のファイル全削除 + 再起動）。
+     * 共有を外し、設定とこの PC のノートをすべて消して再起動する。
      * 破壊的なので呼び出し元で必ず確認を取ること。
      */
     resetAll(): Promise<void> {

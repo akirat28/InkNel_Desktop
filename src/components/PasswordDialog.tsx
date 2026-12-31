@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n';
+import { DEFAULT_SETTINGS } from '../settings';
 import PinInput, { type PinInputHandle } from './PinInput';
 
 interface Props {
   open: boolean;
   onClose: () => void;
+  /** 初期パスワードのまま変更していないか。true なら初期パスワードを案内する */
+  usesDefaultPassword: boolean;
   /** true を返すと正解、false でエラー表示 */
   onSubmit: (password: string) => boolean;
   /** ダイアログ本文の説明文（用途に応じて差し替え可能） */
@@ -23,9 +27,11 @@ export default function PasswordDialog({
   open,
   onClose,
   onSubmit,
+  usesDefaultPassword,
   description = DEFAULT_DESCRIPTION,
   submitLabel = '解錠',
 }: Props) {
+  const t = useT();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const pinRef = useRef<PinInputHandle>(null);
@@ -51,6 +57,8 @@ export default function PasswordDialog({
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const [hintBefore, hintAfter] = t.passwordDialog.defaultHint.split('{{password}}');
 
   const handleChange = (next: string) => {
     setValue(next);
@@ -109,6 +117,19 @@ export default function PasswordDialog({
             }}
             ariaLabel="パスワード"
           />
+          {usesDefaultPassword && (
+            <p className="password-body__desc">
+              {hintBefore}
+              <span className="password-body__digits">
+                {[...DEFAULT_SETTINGS.protectionPassword].map((digit, i) => (
+                  <span key={i} className="password-body__digit">
+                    {digit}
+                  </span>
+                ))}
+              </span>
+              {hintAfter}
+            </p>
+          )}
           {error && <p className="password-body__error">{error}</p>}
         </div>
 

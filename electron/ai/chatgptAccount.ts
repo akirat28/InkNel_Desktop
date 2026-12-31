@@ -4,7 +4,7 @@
  */
 import { app, BrowserWindow, safeStorage, shell } from 'electron';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -317,6 +317,16 @@ export async function logoutChatGpt(): Promise<boolean> {
   storeTokens(account, null);
   notifyStatus();
   return old?.refresh ? revokeSession(fetch, account.clientId, old.refresh) : true;
+}
+
+/** ログアウトし、この PC に保存したログイン情報をすべて消す */
+export async function forgetChatGpt(): Promise<void> {
+  cancelChatGptLogin();
+  const limit = new Promise<void>((resolve) => setTimeout(resolve, 5_000));
+  await Promise.race([logoutChatGpt().catch(() => undefined), limit]);
+  saved = null;
+  tokens = null;
+  rmSync(savedPath(), { force: true });
 }
 
 // ============================================================

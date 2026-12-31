@@ -126,6 +126,7 @@ import {
 import { createBackup, restoreBackup } from './storage/backup';
 import { extractArchive } from './storage/extractArchive';
 import { mergeNotesDir } from './storage/mergeNotes';
+import { clearSettings, deleteLocalNotes } from './storage/resetData';
 import {
   beginDropboxLogin,
   disconnectDropbox,
@@ -141,6 +142,7 @@ import {
   getChatGptModels,
   getChatGptStatus,
   loginChatGpt,
+  forgetChatGpt,
   logoutChatGpt,
 } from './ai/chatgptAccount';
 import { countSharedNotes, listShareMethods, prepareShareFolder } from './sync/shareFolder';
@@ -1231,6 +1233,26 @@ function getActiveShareProvider(): ShareProvider {
   return 'none';
 }
 
+/** メイン画面以外 (設定、PDF) のウィンドウか */
+const isSubWindow = (win: BrowserWindow) =>
+  /#\/?(preferences|pdf)/.test(win.webContents.getURL());
+
+/**
+ * アプリを再起動する。開発モードでは、終了すると画面を配信する electron-vite も
+ * 止まり、再起動後の画面が空になるため、画面だけを読み込み直す。
+ */
+function restartApp(): void {
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (isSubWindow(win)) win.close();
+      else void win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+    }
+    return;
+  }
+  app.relaunch();
+  app.exit(0);
+}
+
 /** 最後に同期した日時を保存する設定キー */
 export const STORAGE_LAST_SYNC_KEY = 'storage.lastSync';
 
@@ -2025,54 +2047,51 @@ export function registerIpc(): void {
    * 実際の設定保存は呼び出し元（renderer）の `settings.set('storage.path', ...)` で行う。
    */
   /**
-   * アプリの DB 初期化 (ノート・フォルダのデータのみ削除):
-   * 1. notes / folders テーブルだけ TRUNCATE
-   * 2. WAL チェックポイント + VACUUM で DB ファイルを縮約
-   * 3. アプリを再起動
+   * アプリをインストール直後の状態に戻して再起動する:
+   * 1. 共有方法を「このパソコンのみ」にする (共有先のノートには触らない)
+   * 2. 設定、AI のログイン、プラグインを消す
+   * 3. この PC のノート、画像、添付ファイルを消す
    *
-   * **残るもの**:
-   *  - 保存先フォルダの `.md` / 画像 / 添付ファイル
-   *    (共有ストレージ上のファイルを誤って削除しないため。再構築は
-   *     「保存先と同期」もしくは「.md から DB を再構築」で行える)
-   *  - settings テーブル (保存先パス・AI トークン・UI 設定など)
-   *  - DB ファイル自体 (settings を保持するため物理削除はしない)
-   *
+   * 共有を外してからノートを消すことで、共有先や他の端末へ削除を広げない。
    * 呼び出し前に renderer 側で確認 UI を出すこと（テキスト入力 "初期化" で確定）。
    */
-  ipcMain.handle('app:reset-all', async (): Promise<void> => {
-    // notes / folders だけを空にする。settings (ユーザー設定) と
-    // 保存先のファイル群 (.md / 画像 / 添付) は意図的に残す。
-    try {
-      const db = initDb();
-      const tx = db.transaction(() => {
-        db.exec('DELETE FROM notes');
-        db.exec('DELETE FROM folders');
-      });
-      tx();
-      // WAL の内容も DB ファイルへ反映してから縮約
-      try {
-        db.pragma('wal_checkpoint(TRUNCATE)');
-      } catch {
-        // 失敗しても続行
+  ipcMain.handle('app:reset-all', async (event): Promise<void> => {
+    // 消した後に画面から保存されないよう、保留中の保存を済ませて画面を閉じておく
+    const blanked: Array<{ win: BrowserWindow; url: string }> = [];
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.webContents === event.sender) continue;
+      const url = win.webContents.getURL();
+      if (isSubWindow(win)) {
+        win.close();
+        continue;
       }
-      try {
-        db.exec('VACUUM');
-      } catch {
-        // 失敗しても続行
-      }
-    } catch (err) {
-      console.warn('[app:reset-all] truncate failed:', err);
+      await win.loadURL('about:blank');
+      blanked.push({ win, url });
     }
+    try {
+      await runDropboxSync();
+      await disconnectDropbox();
+      setSetting(STORAGE_PATH_SETTING_KEY, '');
+      setSetting('share.provider', 'none');
+      clearStorageRootCache();
 
-    // 再起動 (DB の状態をクリーンに反映するため)
-    app.relaunch();
-    app.exit(0);
+      await forgetChatGpt();
+      clearSettings();
+      rmSync(getPluginsDir(), { recursive: true, force: true });
+      mkdirSync(getPluginsDir(), { recursive: true });
+      await event.sender.session.clearStorageData();
+
+      deleteLocalNotes(app.getPath('userData'));
+    } catch (err) {
+      for (const { win, url } of blanked) void win.loadURL(url);
+      throw err;
+    }
+    restartApp();
   });
 
   /** データに触らずアプリを再起動する (保存先変更後などに使用) */
   ipcMain.handle('app:relaunch', (): void => {
-    app.relaunch();
-    app.exit(0);
+    restartApp();
   });
 
   // ============================================================

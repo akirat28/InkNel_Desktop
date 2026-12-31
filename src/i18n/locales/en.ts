@@ -120,6 +120,16 @@ const en: Locale = {
       syncFailed: 'Sync failed',
     },
     okMessage: '{{saved}} written / {{imported}} imported',
+    dropboxHelp:
+      'While the app is open, notes sync automatically about every 30 seconds. Press "Sync now" to sync right away.',
+    notShared: {
+      title: 'Not shared with other devices',
+      desc: 'Your notes are stored only on this computer. To share them, choose a method under Data Sharing in Settings. Dropbox is recommended.',
+    },
+    openSettings: 'Open settings',
+  },
+  passwordDialog: {
+    defaultHint: 'The default password is {{password}}',
   },
   footer: {
     chars: '{{count}} chars',
@@ -528,6 +538,11 @@ const en: Locale = {
       inputFontSizeLabel: 'Input box font size',
       inputFontSizeDesc:
         'Font size (px) of the AI chat composer input. Shared across providers.',
+      historyLabel: 'History turns',
+      historyOption: '{{level}} (chat {{chat}} / edit {{edit}})',
+      historyLevels: { low: 'Low', medium: 'Medium', high: 'High' },
+      historyDesc:
+        'How much of the conversation is sent to the AI. One question and its answer count as one turn. Higher settings keep more context but use more tokens.',
     },
     codeBlock: {
       displayOptions: 'Display options',
@@ -570,33 +585,32 @@ const en: Locale = {
     share: {
       title: 'Sharing method',
       none: 'This computer only',
+      recommended: 'Recommended',
+      recommendTitle: 'We recommend Dropbox',
+      recommendDesc:
+        'InkNel talks to Dropbox directly: edits are sent after a few seconds and changes from other devices arrive about every 30 seconds. Network drives such as iCloud Drive and Google Drive leave syncing to their own apps, so it can start late or take a while, and you may see outdated notes.',
       noneDesc: 'No sharing. Notes stay in the default in-app folder.',
-      cloudDesc: 'Stores notes in the "InkNel" folder in {{service}}.',
-      other: 'Another folder',
-      otherDesc: 'Stores notes in a folder you choose, such as a NAS.',
-      current: 'In use',
-      available: 'Available',
-      notFound: 'Not found',
-      folder: 'Folder to be used',
-      connect: 'Share with {{service}}',
-      connectNone: 'Stop sharing',
-      chooseFolder: 'Choose folder',
-      install: 'Get {{service}}',
-      recheck: 'Check again',
+      network: 'Network drive',
+      networkDesc:
+        'Assigns a network drive such as iCloud Drive, Google Drive or a NAS as the place where notes are stored.',
+      slowHint:
+        'Syncing with a network drive can start late or take a while. If you use several devices, we recommend Dropbox.',
+      assign: 'Assign to {{service}}',
+      assigned: 'Assigned folder',
+      assignedTo: 'Assigned to {{service}}',
+      driveNotFound: '{{service}} (not found)',
+      chooseDrive: 'Choose another network drive',
       notFoundHint:
-        'No {{service}} folder was found. Set up its desktop app, then press "Check again". If it is already set up, pick the folder under "Another folder".',
+        'If a service is not found, set up its desktop app and press "Check again". If it is already set up, use "Choose another network drive" to pick its folder.',
+      current: 'In use',
+      connectNone: 'Stop sharing',
+      recheck: 'Check again',
       failed: 'Failed to change the sharing method',
       ownTitle: 'Share with your other computers',
       ownSteps: [
-        'Install the {{service}} app on this computer, sign in, and start sharing with the button above.',
-        'On the other computer, sign in with the same account and wait until the "InkNel" folder has synced.',
-        'Open this screen in InkNel on that computer and choose the same sharing method.',
-      ],
-      othersTitle: 'Share with other people',
-      othersSteps: [
-        'In Dropbox, right-click the "InkNel" folder and invite the person with edit access.',
-        'They accept the invitation and add the folder to their own Dropbox.',
-        'They open this screen in InkNel and choose Dropbox.',
+        'Assign the network drive you want to use with the buttons above.',
+        'Make the same network drive available on the other computer and wait until the folder has synced.',
+        'Open this screen in InkNel on that computer and assign the same folder under "Network drive".',
       ],
       notesTitle: 'Before you share',
       notes: [
@@ -604,7 +618,7 @@ const en: Locale = {
         'Protected and secret notes are not encrypted. Anyone who can open the folder can read them without a password.',
         'Changes from other computers are imported when InkNel starts or when you run the storage sync in the sidebar.',
         'Avoid editing the same note at the same time. Conflicted copies are not shown in InkNel.',
-        'Making the "InkNel" folder available offline gives the most reliable results.',
+        'Making the assigned folder available offline gives the most reliable results.',
       ],
       confirmTitle: 'Switch to {{service}}?',
       confirmMerge:
@@ -612,7 +626,6 @@ const en: Locale = {
       confirmCopy: 'Your notes, images and attachments are copied to this folder. The originals are kept.',
       keepLocal: 'Switch and include my local notes',
       replaceLocal: 'Delete my local notes and use only the notes in this folder',
-      dropboxFolder: 'Dropbox (folder)',
       switchFirst: 'Switch to "This computer only" and restart first, then you can sign in.',
     },
     dropbox: {
@@ -646,7 +659,6 @@ const en: Locale = {
         'While the app is open it syncs about every 30 seconds. Edits are sent after a few seconds.',
         'If the same note is edited on two devices at once, the newer version is kept and the other is saved as a separate "(競合)" note.',
         'Protected and secret notes are not encrypted. Anyone who can access the Dropbox account can read them.',
-        'This uses a different location from "Dropbox (folder)", so mixing the two does not sync.',
       ],
     },
     storage: {
@@ -655,7 +667,7 @@ const en: Locale = {
       pillDefault: 'Default',
       cardTitle: 'Where notes, images and attachments are stored',
       cardDesc:
-        'Default is the OS app data area (userData). Pick an iCloud Drive / Dropbox / Google Drive folder to auto-sync across devices with your OS sync client.',
+        'Default is the OS app data area (userData). To share notes with other devices, choose a sharing method below.',
       pathConfigured: 'Configured',
       pathResolved: 'Resolved path',
       defaultUserdata: 'Default (in-app userData)',
@@ -749,28 +761,34 @@ const en: Locale = {
       failed: 'Restore failed.',
     },
     reset: {
-      title: 'Reset DB',
-      bannerTitle: 'Delete notes and folders from the DB',
+      title: 'Reset',
+      bannerTitle: 'Return InkNel to its freshly installed state',
       bannerDesc:
-        'Notes and folders in the DB are deleted and the app restarts. App settings (storage path, AI token, theme) and the .md / image / attachment files in your storage folder are kept.',
+        'Sharing is switched to "This computer only", all settings are cleared, and then every note on this computer is deleted. This cannot be undone, so back up any notes you need first.',
       willBeDeleted: 'Deleted',
       willRemain: 'Kept',
-      delDbNotes: 'Note list (DB)',
-      delFolders: 'Folder structure (DB)',
-      keepMdFiles: '.md files in the storage folder',
-      keepMedia: 'Images and attachments',
-      keepAppSettings: 'App settings (storage path, AI token, theme, …)',
-      keepPlugins: 'Downloaded plugins',
+      deletedItems: [
+        'Notes and folders on this computer, including the trash',
+        'Images and attachments on this computer',
+        'All settings (password, AI tokens, theme, …)',
+        'Dropbox and ChatGPT sign-ins',
+        'Downloaded plugins',
+      ],
+      keptItems: [
+        'Notes in shared folders or Dropbox (imported again if you share again)',
+        'Notes on your other devices',
+        'Backups you have saved',
+        'The InkNel entry in AI apps (access is turned off)',
+      ],
       confirmHeading: 'Confirm',
       confirmInstructions: 'Type {{word}} to enable the button',
       confirmInputWord: 'reset',
-      confirmHint:
-        'After restart, use the "Sync" button in the sidebar to re-import notes from the storage folder.',
+      confirmHint: 'The app restarts when finished and opens with no notes.',
       executeBtn: 'Run reset',
       executingBtn: 'Resetting…',
       confirmDialog:
-        'Really reset the DB?\n\nNotes and folders in the DB will be deleted and the app will restart.\n\nApp settings and .md / image / attachment files in the storage folder are kept; re-import them after restart with "Sync".',
-      failed: 'Reset failed.',
+        'Really reset InkNel?\n\nNotes, images and attachments on this computer and all settings will be deleted. This cannot be undone.\n\nNotes in shared folders, Dropbox and your other devices are not deleted.',
+      failed: 'The reset could not be completed',
     },
     about: {
       title: 'License',

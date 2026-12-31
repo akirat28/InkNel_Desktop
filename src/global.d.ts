@@ -118,7 +118,7 @@ export interface FilesApi {
 
 export interface AppControlApi {
   /**
-   * アプリを完全初期化する（全データ削除 + 再起動）。
+   * 共有を外し、設定とこの PC のノートをすべて消して再起動する。
    * UI 側で破壊的操作の確認を取った後に呼ぶこと。
    */
   resetAll(): Promise<void>;

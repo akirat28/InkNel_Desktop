@@ -1,5 +1,8 @@
 import { describe, test, expect } from 'vitest';
+import { buildCalendarGrid } from '../src/calendar/calendarGrid';
+import { computeNotePathForDate } from '../src/calendar/dateClickHandler';
 import {
+  AI_HISTORY_TURNS,
   parseSettings,
   reuseUnchangedSettings,
   settingToRecord,
@@ -131,4 +134,36 @@ describe('reuseUnchangedSettings', () => {
     expect(next.enabledHighlightLangs).toBe(prev.enabledHighlightLangs);
     expect(next.aiProviderSettings).toBe(prev.aiProviderSettings);
   });
+});
+
+test('AI の履歴の量は低・中・高から選び、それ以外の値は中にする', () => {
+  expect(AI_HISTORY_TURNS).toEqual({
+    low: { chat: 20, edit: 8 },
+    medium: { chat: 30, edit: 15 },
+    high: { chat: 40, edit: 20 },
+  });
+  expect(parseSettings({}).aiHistoryLevel).toBe('medium');
+  expect(parseSettings({ 'ai.historyLevel': 'x' }).aiHistoryLevel).toBe('medium');
+  const { key, value } = settingToRecord('aiHistoryLevel', 'high')!;
+  expect(parseSettings({ [key]: value }).aiHistoryLevel).toBe('high');
+});
+
+test('カレンダーの YYYY/MM-DD は年だけをフォルダにし、作ったノートを日付と結び付ける', () => {
+  const calendarPlugin = { folder: 'カレンダー', titleFormat: 'YYYY/MM-DD' };
+  const { key, value } = settingToRecord('calendarPlugin', calendarPlugin)!;
+  expect(parseSettings({ [key]: value }).calendarPlugin).toEqual(calendarPlugin);
+
+  const date = new Date(2026, 4, 4);
+  const note = computeNotePathForDate(date, calendarPlugin.folder, calendarPlugin.titleFormat);
+  expect(note).toEqual({ folder: 'カレンダー/2026', title: '05-04' });
+
+  const grid = buildCalendarGrid({
+    year: 2026,
+    month: 4,
+    notes: [note],
+    baseFolder: calendarPlugin.folder,
+    titleFormat: calendarPlugin.titleFormat,
+    todayRef: date,
+  });
+  expect(grid.filter((c) => c.hasNote).map((c) => c.ymd)).toEqual(['2026-05-04']);
 });

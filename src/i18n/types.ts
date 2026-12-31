@@ -137,6 +137,16 @@ export interface Locale {
       syncFailed: string;
     };
     okMessage: string; // 「書き出し {{saved}} 件 / 取り込み {{imported}} 件」
+    /** Dropbox にログインしている時の説明 */
+    dropboxHelp: string;
+    /** ほかの端末と共有していない時の案内 */
+    notShared: { title: string; desc: string };
+    openSettings: string;
+  };
+
+  passwordDialog: {
+    /** 初期パスワードのままの時だけ表示する。「{{password}}」に四角で囲んだ数字が入る */
+    defaultHint: string;
   };
 
   /** 画面下のステータスバー */
@@ -423,6 +433,10 @@ export interface Locale {
       chatFontSizeDesc: string;
       inputFontSizeLabel: string;
       inputFontSizeDesc: string;
+      historyLabel: string;
+      historyOption: string; // 「{{level}}」「{{chat}}」「{{edit}}」を差し込む
+      historyLevels: { low: string; medium: string; high: string };
+      historyDesc: string;
     };
     codeBlock: {
       displayOptions: string;
@@ -462,25 +476,25 @@ export interface Locale {
     share: {
       title: string;
       none: string;
+      recommended: string;
+      recommendTitle: string;
+      recommendDesc: string;
       noneDesc: string;
-      cloudDesc: string;
-      other: string;
-      otherDesc: string;
-      current: string;
-      available: string;
-      notFound: string;
-      folder: string;
-      connect: string;
-      connectNone: string;
-      chooseFolder: string;
-      install: string;
-      recheck: string;
+      network: string;
+      networkDesc: string;
+      slowHint: string;
+      assign: string;
+      assigned: string;
+      assignedTo: string;
+      driveNotFound: string;
+      chooseDrive: string;
       notFoundHint: string;
+      current: string;
+      connectNone: string;
+      recheck: string;
       failed: string;
       ownTitle: string;
       ownSteps: string[];
-      othersTitle: string;
-      othersSteps: string[];
       notesTitle: string;
       notes: string[];
       confirmTitle: string;
@@ -488,7 +502,6 @@ export interface Locale {
       confirmCopy: string;
       keepLocal: string;
       replaceLocal: string;
-      dropboxFolder: string;
       switchFirst: string;
     };
     /** Dropbox にログインして同期する方式 */
@@ -605,12 +618,8 @@ export interface Locale {
       bannerDesc: string;
       willBeDeleted: string;
       willRemain: string;
-      delDbNotes: string;
-      delFolders: string;
-      keepMdFiles: string;
-      keepMedia: string;
-      keepAppSettings: string;
-      keepPlugins: string;
+      deletedItems: string[];
+      keptItems: string[];
       confirmHeading: string;
       confirmInstructions: string;
       confirmInputWord: string;

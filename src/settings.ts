@@ -235,6 +235,7 @@ export const CALENDAR_TITLE_FORMAT_OPTIONS: CalendarTitleFormatOption[] = [
   { value: 'YYYY-MM-DD', label: 'YYYY-MM-DD（例: 2026-05-14）' },
   { value: 'YYYY/MM/DD', label: 'YYYY/MM/DD（例: 2026/05/14）' },
   { value: 'YYYY/M/D', label: 'YYYY/M/D（例: 2026/5/14）' },
+  { value: 'YYYY/MM-DD', label: 'YYYY/MM-DD（年だけでフォルダ分け、例: 2026/05-14）' },
   { value: 'YYYY年M月D日', label: 'YYYY年M月D日（例: 2026年5月14日）' },
   { value: 'YYYY年MM月DD日', label: 'YYYY年MM月DD日（例: 2026年05月14日）' },
   {
@@ -251,6 +252,19 @@ export const DEFAULT_CALENDAR_PLUGIN_SETTINGS: CalendarPluginSettings = {
 export const SIDEBAR_WIDTH_MIN = 320;
 export const SIDEBAR_WIDTH_MAX = 480;
 export const SIDEBAR_WIDTH_DEFAULT = 320;
+
+export const AI_HISTORY_LEVELS = ['low', 'medium', 'high'] as const;
+export type AiHistoryLevel = (typeof AI_HISTORY_LEVELS)[number];
+
+/**
+ * AI へ送信する会話履歴のターン数 (user + assistant の 1 往復で 1 ターン)。
+ * 編集モードは、古い応答に引きずられないよう少なくしている。
+ */
+export const AI_HISTORY_TURNS: Record<AiHistoryLevel, { chat: number; edit: number }> = {
+  low: { chat: 20, edit: 8 },
+  medium: { chat: 30, edit: 15 },
+  high: { chat: 40, edit: 20 },
+};
 
 export interface AppSettings {
   /** UI 全体の配色テーマ */
@@ -347,14 +361,8 @@ export interface AppSettings {
   aiChatFontSize: FontSize;
   /** AI チャットの入力欄 (composer textarea) フォントサイズ (px)。プロバイダ共通設定。 */
   aiInputFontSize: FontSize;
-  /**
-   * AI へ送信する会話履歴の「ターン数」(= user + assistant のペア数)。
-   * チャットモード: 対話追従性を優先。既定 12 ターン (= 直近 24 メッセージ)。
-   * 編集モード: タスク指向で過去履歴を抑制し、古い応答に引きずられにくく。既定 4 ターン (= 直近 8 メッセージ)。
-   * 最新のユーザーメッセージは必ず含まれる (履歴 + 今回の入力)。
-   */
-  aiChatHistoryTurns: number;
-  aiEditHistoryTurns: number;
+  /** AI へ送信する会話履歴の量。ターン数は AI_HISTORY_TURNS を参照。プロバイダ共通設定。 */
+  aiHistoryLevel: AiHistoryLevel;
   /**
    * 有効化されているプラグイン ID の配列。
    * `src/plugins/<id>.ts` が存在し、かつここに含まれていれば有効。
@@ -428,8 +436,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiNoteFolder: 'AIノート',
   aiChatFontSize: 12,
   aiInputFontSize: 12,
-  aiChatHistoryTurns: 12,
-  aiEditHistoryTurns: 4,
+  aiHistoryLevel: 'medium',
   enabledPlugins: [],
   removedPlugins: [],
   importedPlugins: [],
@@ -605,14 +612,7 @@ export function parseSettings(raw: Record<string, string>): AppSettings {
       raw['ai.inputFontSize'],
       DEFAULT_SETTINGS.aiInputFontSize,
     ),
-    aiChatHistoryTurns: parseHistoryTurns(
-      raw['ai.chatHistoryTurns'],
-      DEFAULT_SETTINGS.aiChatHistoryTurns,
-    ),
-    aiEditHistoryTurns: parseHistoryTurns(
-      raw['ai.editHistoryTurns'],
-      DEFAULT_SETTINGS.aiEditHistoryTurns,
-    ),
+    aiHistoryLevel: parseHistoryLevel(raw['ai.historyLevel'], DEFAULT_SETTINGS.aiHistoryLevel),
     enabledPlugins: parseEnabledPlugins(
       raw['plugin.enabled'],
       DEFAULT_SETTINGS.enabledPlugins,
@@ -732,10 +732,8 @@ export function settingToRecord<K extends keyof AppSettings>(
       return { key: 'ai.provider', value: String(value) };
     case 'aiProviderSettings':
       return { key: 'ai.providerSettings', value: JSON.stringify(value) };
-    case 'aiChatHistoryTurns':
-      return { key: 'ai.chatHistoryTurns', value: String(value) };
-    case 'aiEditHistoryTurns':
-      return { key: 'ai.editHistoryTurns', value: String(value) };
+    case 'aiHistoryLevel':
+      return { key: 'ai.historyLevel', value: String(value) };
     case 'aiNoteFolder':
       return { key: 'ai.noteFolder', value: String(value) };
     case 'aiChatFontSize':
@@ -778,14 +776,8 @@ function parseSidebarVisibility(
   return fallback;
 }
 
-/** AI 履歴ターン数: 1〜50 の整数のみ受け付ける (それ以外は fallback) */
-function parseHistoryTurns(v: string | undefined, fallback: number): number {
-  if (!v) return fallback;
-  const n = Number(v);
-  if (Number.isFinite(n) && Number.isInteger(n) && n >= 1 && n <= 50) {
-    return n;
-  }
-  return fallback;
+function parseHistoryLevel(v: string | undefined, fallback: AiHistoryLevel): AiHistoryLevel {
+  return AI_HISTORY_LEVELS.find((level) => level === v) ?? fallback;
 }
 
 function parseTheme(v: string | undefined, fallback: Theme): Theme {

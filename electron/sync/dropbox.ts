@@ -160,7 +160,9 @@ export async function disconnectDropbox(): Promise<void> {
   rmSync(connectionPath(), { force: true });
   await inFlight?.catch(() => undefined);
   notifyStatus();
-  void old?.revoke().catch(() => undefined);
+  // 直後に終了しても取り消しが届くよう、短い時間だけ待つ
+  const limit = new Promise<void>((resolve) => setTimeout(resolve, 5_000));
+  await Promise.race([old?.revoke().catch(() => undefined), limit]);
 }
 
 // ============================================================

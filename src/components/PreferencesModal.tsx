@@ -10,6 +10,9 @@ import {
   isValidProtectionPassword,
   type AiProviderSettings,
   type AppSettings,
+  AI_HISTORY_LEVELS,
+  AI_HISTORY_TURNS,
+  type AiHistoryLevel,
   type CalendarPluginSettings,
   type FontFamily,
   type FontSize,
@@ -436,66 +439,30 @@ function AiPanel({ settings, onChange }: PanelProps) {
           </p>
         </div>
 
-        {/* ----- 履歴ターン数 (チャット / 編集モード別) -----
-            ターン = user + assistant のペア数。大きいほど対話追従性は上がるが
-            トークン課金とノイズが増える。編集モードはタスク指向で少なめ推奨。
-            1 つの行カード内に 2 つの select を横並びで配置。 */}
+        {/* AI に送る会話履歴の量 */}
         <div className="ai-panel__row">
-          <div className="ai-panel__row-label">
+          <label className="ai-panel__row-label" htmlFor="prefs-ai-history-level">
             <span className="ai-panel__row-icon">
               <RoleIcon />
             </span>
-            履歴ターン数
-          </div>
-          <div className="ai-panel__history-grid">
-            <label
-              className="ai-panel__history-item"
-              htmlFor="prefs-ai-chat-history-turns"
-            >
-              <span className="ai-panel__history-label">チャットモード</span>
-              <select
-                id="prefs-ai-chat-history-turns"
-                className="ai-panel__row-select"
-                value={String(settings.aiChatHistoryTurns)}
-                onChange={(e) =>
-                  onChange('aiChatHistoryTurns', Number(e.target.value))
-                }
-              >
-                {Array.from({ length: 24 - 6 + 1 }, (_, i) => i + 6).map(
-                  (n) => (
-                    <option key={n} value={String(n)}>
-                      {n} ターン
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-            <label
-              className="ai-panel__history-item"
-              htmlFor="prefs-ai-edit-history-turns"
-            >
-              <span className="ai-panel__history-label">編集モード</span>
-              <select
-                id="prefs-ai-edit-history-turns"
-                className="ai-panel__row-select"
-                value={String(settings.aiEditHistoryTurns)}
-                onChange={(e) =>
-                  onChange('aiEditHistoryTurns', Number(e.target.value))
-                }
-              >
-                {Array.from({ length: 8 - 2 + 1 }, (_, i) => i + 2).map((n) => (
-                  <option key={n} value={String(n)}>
-                    {n} ターン
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <p className="ai-panel__row-desc">
-            AI へ送る会話履歴のターン数。1 ターン = user + assistant の往復 1
-            組。チャット: 6〜24 (既定 12)、編集: 2〜8 (既定 4)。大きいほど
-            対話追従性は上がるが、トークン課金と古い応答による揺らぎも増えます。
-          </p>
+            {t.settings.ai.historyLabel}
+          </label>
+          <select
+            id="prefs-ai-history-level"
+            className="ai-panel__row-select"
+            value={settings.aiHistoryLevel}
+            onChange={(e) => onChange('aiHistoryLevel', e.target.value as AiHistoryLevel)}
+          >
+            {AI_HISTORY_LEVELS.map((level) => (
+              <option key={level} value={level}>
+                {t.settings.ai.historyOption
+                  .replace('{{level}}', t.settings.ai.historyLevels[level])
+                  .replace('{{chat}}', String(AI_HISTORY_TURNS[level].chat))
+                  .replace('{{edit}}', String(AI_HISTORY_TURNS[level].edit))}
+              </option>
+            ))}
+          </select>
+          <p className="ai-panel__row-desc">{t.settings.ai.historyDesc}</p>
         </div>
       </div>
 
@@ -2187,12 +2154,13 @@ function flushPendingSaves(): Promise<void> {
   });
 }
 
-const SHARE_SERVICES: Partial<Record<ShareMethod['id'], { name: string; installUrl?: string }>> = {
-  dropbox: { name: 'Dropbox', installUrl: 'https://www.dropbox.com/install' },
-  icloud: { name: 'iCloud Drive' },
-  gdrive: { name: 'Google Drive', installUrl: 'https://www.google.com/drive/download/' },
+/** 「ネットワークドライブ」で、フォルダを自動で見つけて割り当てられるサービス */
+const NETWORK_DRIVES: Partial<Record<ShareMethod['id'], string>> = {
+  icloud: 'iCloud Drive',
+  gdrive: 'Google Drive',
 };
-const SHARE_ORDER = ['none', 'dropboxLogin', 'dropbox', 'icloud', 'gdrive', 'other'] as const;
+const SHARE_CHOICES = ['none', 'dropbox', 'network'] as const;
+type ShareChoice = (typeof SHARE_CHOICES)[number];
 
 /** Dropbox にログインして同期する方式の状態と操作 */
 function DropboxDetail({
@@ -2352,7 +2320,7 @@ function ShareMethodSection({
   const [methods, setMethods] = useState<ShareMethod[]>([]);
   const [dropbox, setDropbox] = useState<DropboxStatus | null>(null);
   // 未選択 (null) の間は使用中の方法を表示する
-  const [picked, setPicked] = useState<ShareMethod['id'] | 'dropboxLogin' | 'other' | null>(null);
+  const [picked, setPicked] = useState<ShareChoice | null>(null);
 
   const refresh = () => {
     window.api.share.listMethods().then(setMethods, () => setMethods([]));
@@ -2365,27 +2333,12 @@ function ShareMethodSection({
 
   if (methods.length === 0 || !dropbox) return null;
 
-  const localRoot = methods.some((m) => m.id === 'none' && m.current);
-  const currentId = dropbox.account ? 'dropboxLogin' : (methods.find((m) => m.current)?.id ?? 'other');
+  const local = methods.find((m) => m.id === 'none')!;
+  const drives = methods.filter((m) => NETWORK_DRIVES[m.id]);
+  // 既定以外のフォルダは、サービスを見分けられなくてもネットワークドライブとして扱う
+  const currentId: ShareChoice = dropbox.account ? 'dropbox' : local.current ? 'none' : 'network';
   const selected = picked ?? currentId;
-  const method = methods.find((m) => m.id === selected);
-  const service = method && SHARE_SERVICES[method.id];
-  const fill = (text: string) => text.replaceAll('{{service}}', service?.name ?? '');
-  const nameOf = (id: typeof selected) =>
-    id === 'none'
-      ? s.none
-      : id === 'other'
-        ? s.other
-        : id === 'dropboxLogin'
-          ? 'Dropbox'
-          : id === 'dropbox'
-            ? s.dropboxFolder
-            : SHARE_SERVICES[id]!.name;
-  const statusOf = (id: typeof selected) => {
-    if (id === currentId) return s.current;
-    if (id === 'none' || id === 'other' || id === 'dropboxLogin') return null;
-    return methods.find((m) => m.id === id)?.folder ? s.available : s.notFound;
-  };
+  const names: Record<ShareChoice, string> = { none: s.none, dropbox: 'Dropbox', network: s.network };
 
   return (
     <div className="share-methods">
@@ -2393,8 +2346,12 @@ function ShareMethodSection({
         <CloudIcon />
         {s.title}
       </h4>
+      <div className="share-methods__recommend">
+        <strong>{s.recommendTitle}</strong>
+        <p>{s.recommendDesc}</p>
+      </div>
       <div className="share-methods__list" role="radiogroup" aria-labelledby="share-methods-title">
-        {SHARE_ORDER.map((id) => (
+        {SHARE_CHOICES.map((id) => (
           <label key={id} className={`share-methods__item ${selected === id ? 'is-selected' : ''}`}>
             <input
               type="radio"
@@ -2402,101 +2359,93 @@ function ShareMethodSection({
               checked={selected === id}
               onChange={() => setPicked(id)}
             />
-            <span className="share-methods__name">{nameOf(id)}</span>
-            {statusOf(id) && (
-              <span className={`share-methods__status ${id === currentId ? 'is-current' : ''}`}>
-                {statusOf(id)}
-              </span>
+            <span className="share-methods__name">{names[id]}</span>
+            {id === 'dropbox' && <span className="share-methods__badge">{s.recommended}</span>}
+            {id === currentId && (
+              <span className="share-methods__status is-current">{s.current}</span>
             )}
           </label>
         ))}
       </div>
 
       <div className="share-methods__detail">
-        {selected === 'dropboxLogin' ? (
-          <DropboxDetail status={dropbox} localRoot={localRoot} onStatus={setDropbox} />
-        ) : (
+        {selected === 'dropbox' && (
+          <DropboxDetail status={dropbox} localRoot={local.current} onStatus={setDropbox} />
+        )}
+        {selected === 'none' && (
           <>
-            <p>
-              {selected === 'none' ? s.noneDesc : selected === 'other' ? s.otherDesc : fill(s.cloudDesc)}
-            </p>
-            {service && !method.folder && <p>{fill(s.notFoundHint)}</p>}
-            {method?.folder && selected !== currentId && (
+            <p>{s.noneDesc}</p>
+            {currentId !== 'none' && (
+              <button
+                type="button"
+                className="storage-panel__btn"
+                onClick={() => {
+                  // 保存先は同じなので、フォルダの切り替えではなく接続の解除だけを行う
+                  if (dropbox.account) {
+                    if (window.confirm(dropboxText.disconnectConfirm)) void window.api.dropbox.disconnect();
+                  } else {
+                    onConnect(local, s.none);
+                  }
+                }}
+                disabled={busy}
+              >
+                {s.connectNone}
+              </button>
+            )}
+          </>
+        )}
+        {selected === 'network' && (
+          <>
+            <p>{s.networkDesc}</p>
+            <p>{s.slowHint}</p>
+            {currentId === 'network' && (
               <p>
-                {s.folder}: <code>{method.folder}</code>
+                {s.assigned}: <code>{root}</code>
               </p>
             )}
             <div className="share-methods__actions">
-              {selected === 'other' && (
-                <button type="button" className="storage-panel__btn" onClick={onChooseFolder} disabled={busy}>
-                  {s.chooseFolder}
-                </button>
-              )}
-              {method?.folder && selected !== currentId && (
+              {drives.map((drive) => (
                 <button
+                  key={drive.id}
                   type="button"
                   className="storage-panel__btn"
-                  onClick={() => {
-                    // 保存先は同じなので、フォルダの切り替えではなく接続の解除だけを行う
-                    if (selected === 'none' && dropbox.account) {
-                      if (window.confirm(dropboxText.disconnectConfirm)) void window.api.dropbox.disconnect();
-                    } else {
-                      onConnect(method, nameOf(selected));
-                    }
-                  }}
-                  disabled={busy}
+                  onClick={() => onConnect(drive, NETWORK_DRIVES[drive.id]!)}
+                  disabled={busy || !drive.folder || drive.current}
+                  title={drive.folder ?? undefined}
                 >
-                  {service ? fill(s.connect) : s.connectNone}
+                  {(drive.current ? s.assignedTo : drive.folder ? s.assign : s.driveNotFound).replace(
+                    '{{service}}',
+                    NETWORK_DRIVES[drive.id]!,
+                  )}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="storage-panel__btn storage-panel__btn--ghost"
+                onClick={onChooseFolder}
+                disabled={busy}
+              >
+                {s.chooseDrive}
+              </button>
+              {drives.some((drive) => !drive.folder) && (
+                <button type="button" className="storage-panel__btn storage-panel__btn--ghost" onClick={refresh}>
+                  {s.recheck}
                 </button>
               )}
-              {service && !method.folder && (
-                <>
-                  {service.installUrl && (
-                    <button
-                      type="button"
-                      className="storage-panel__btn"
-                      onClick={() => void window.api.shell.openExternal(service.installUrl!)}
-                    >
-                      {fill(s.install)}
-                    </button>
-                  )}
-                  <button type="button" className="storage-panel__btn storage-panel__btn--ghost" onClick={refresh}>
-                    {s.recheck}
-                  </button>
-                </>
-              )}
             </div>
-
-            {service && (
-              <>
-                <h5>{s.ownTitle}</h5>
-                <ol>
-                  {s.ownSteps.map((step) => (
-                    <li key={step}>{fill(step)}</li>
-                  ))}
-                </ol>
-              </>
-            )}
-            {selected === 'dropbox' && (
-              <>
-                <h5>{s.othersTitle}</h5>
-                <ol>
-                  {s.othersSteps.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-              </>
-            )}
-            {service && (
-              <>
-                <h5>{s.notesTitle}</h5>
-                <ul>
-                  {s.notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              </>
-            )}
+            {drives.some((drive) => !drive.folder) && <p>{s.notFoundHint}</p>}
+            <h5>{s.ownTitle}</h5>
+            <ol>
+              {s.ownSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <h5>{s.notesTitle}</h5>
+            <ul>
+              {s.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
           </>
         )}
       </div>
@@ -4699,7 +4648,7 @@ function MaintenancePanel() {
 }
 
 // ----- 初期化パネル -----
-// ノート / フォルダ / 設定 / メディアファイルを **すべて削除** して再起動する。
+// 共有を外し、設定とこの PC のノートを **すべて削除** して再起動する。
 // 誤操作防止のため、テキストボックスに正確に「初期化」と入力されないと
 // 実行ボタンが押せないようにしている。
 function ResetPanel() {
@@ -4754,18 +4703,14 @@ function ResetPanel() {
             {t.settings.reset.willBeDeleted}
           </h4>
           <ul className="reset-panel__list-items">
-            <li className="reset-panel__list-item">
-              <span className="reset-panel__list-icon reset-panel__list-icon--del">
-                <CrossSmallIcon />
-              </span>
-              {t.settings.reset.delDbNotes}
-            </li>
-            <li className="reset-panel__list-item">
-              <span className="reset-panel__list-icon reset-panel__list-icon--del">
-                <CrossSmallIcon />
-              </span>
-              {t.settings.reset.delFolders}
-            </li>
+            {t.settings.reset.deletedItems.map((item) => (
+              <li key={item} className="reset-panel__list-item">
+                <span className="reset-panel__list-icon reset-panel__list-icon--del">
+                  <CrossSmallIcon />
+                </span>
+                {item}
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -4775,30 +4720,14 @@ function ResetPanel() {
             {t.settings.reset.willRemain}
           </h4>
           <ul className="reset-panel__list-items">
-            <li className="reset-panel__list-item">
-              <span className="reset-panel__list-icon reset-panel__list-icon--keep">
-                <CheckIcon />
-              </span>
-              {t.settings.reset.keepMdFiles}
-            </li>
-            <li className="reset-panel__list-item">
-              <span className="reset-panel__list-icon reset-panel__list-icon--keep">
-                <CheckIcon />
-              </span>
-              {t.settings.reset.keepMedia}
-            </li>
-            <li className="reset-panel__list-item">
-              <span className="reset-panel__list-icon reset-panel__list-icon--keep">
-                <CheckIcon />
-              </span>
-              {t.settings.reset.keepAppSettings}
-            </li>
-            <li className="reset-panel__list-item">
-              <span className="reset-panel__list-icon reset-panel__list-icon--keep">
-                <CheckIcon />
-              </span>
-              {t.settings.reset.keepPlugins}
-            </li>
+            {t.settings.reset.keptItems.map((item) => (
+              <li key={item} className="reset-panel__list-item">
+                <span className="reset-panel__list-icon reset-panel__list-icon--keep">
+                  <CheckIcon />
+                </span>
+                {item}
+              </li>
+            ))}
           </ul>
         </div>
       </div>

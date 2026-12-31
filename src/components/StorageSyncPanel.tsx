@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { DropboxStatus } from '../global';
 import { useT } from '../i18n';
+import { ipcErrorMessage } from '../utils/ipcError';
 
 interface SyncTarget {
   id: string;
@@ -34,13 +36,13 @@ function formatLastSync(ms: number, neverLabel: string): string {
 }
 
 /**
- * サイドバーの「同期」モードに表示するパネル。
+ * 保存先フォルダを割り当てている時のパネル。
  * タイムスタンプベースの双方向同期:
  *  - DB.updated_at > lastSync → ディスクに書き出し
  *  - disk.updated_at > lastSync → DB に取り込み
  *  - どちらかにしか無い → 存在する側を真として反映
  */
-export default function StorageSyncPanel({ onAfterSync }: Props) {
+function FolderSyncPanel({ onAfterSync }: Props) {
   const t = useT();
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -274,6 +276,143 @@ export default function StorageSyncPanel({ onAfterSync }: Props) {
         <InfoIcon />
         <span>{t.syncPanel.help.paragraph}</span>
       </p>
+    </div>
+  );
+}
+
+/**
+ * サイドバーの「同期」モード。いまの共有方法に合ったパネルを表示する。
+ * Dropbox は既定の保存先のまま使うため、保存先の設定より先に接続の有無を見る。
+ */
+export default function StorageSyncPanel({ storagePath }: { storagePath: string }) {
+  const [dropbox, setDropbox] = useState<DropboxStatus | null>(null);
+
+  useEffect(() => {
+    window.api.dropbox.status().then(setDropbox, () => undefined);
+    return window.api.dropbox.onStatus(setDropbox);
+  }, []);
+
+  if (!dropbox) return null;
+  if (dropbox.account !== null) return <DropboxSyncPanel status={dropbox} />;
+  if (storagePath.trim()) return <FolderSyncPanel />;
+  return <NotShared />;
+}
+
+/** Dropbox にログインしている時のパネル */
+function DropboxSyncPanel({ status }: { status: DropboxStatus }) {
+  const t = useT();
+  const s = t.settings.dropbox;
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const sync = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      // 失敗の内容は status.error で届く
+      await window.api.dropbox.sync();
+    } catch (err) {
+      setFailure(ipcErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const syncing = busy || status.running;
+  const problem = status.needsLogin
+    ? s.needsLogin
+    : (failure ?? (status.error && `${s.failed}: ${status.error}`));
+  const ok = !syncing && !problem && status.lastSync > 0;
+
+  return (
+    <div className="storage-sync">
+      <section className={'storage-sync__hero' + (ok ? ' storage-sync__hero--ok' : '')}>
+        <div className="storage-sync__hero-icon">
+          <HddIcon />
+        </div>
+        <div className="storage-sync__hero-meta">
+          <div className="storage-sync__hero-label">Dropbox</div>
+          <div className="storage-sync__hero-path">{status.account}</div>
+          <div className="storage-sync__hero-status">
+            {syncing ? (
+              <>
+                <SpinnerIcon />
+                <span>{s.syncing}</span>
+              </>
+            ) : (
+              ok && (
+                <>
+                  <CheckIcon />
+                  <span>{t.syncPanel.hero.synced}</span>
+                </>
+              )
+            )}
+            <span className="storage-sync__hero-last-sync">
+              {t.syncPanel.hero.lastSyncPrefix}
+              {status.lastSync
+                ? new Date(status.lastSync).toLocaleString()
+                : t.syncPanel.hero.lastSyncNever}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section className="storage-sync__actions">
+        {status.needsLogin ? (
+          <button
+            type="button"
+            className="storage-sync__sync-btn"
+            onClick={() => void window.api.openPreferencesWindow()}
+          >
+            {t.syncPanel.openSettings}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="storage-sync__sync-btn"
+            onClick={() => void sync()}
+            disabled={busy}
+          >
+            {busy ? <SpinnerIcon /> : <SyncIcon />}
+            <span>{busy ? s.syncing : s.syncNow}</span>
+          </button>
+        )}
+      </section>
+
+      {problem && (
+        <div className="storage-sync__message storage-sync__message--error" role="alert">
+          <ErrorIcon />
+          <span>{problem}</span>
+        </div>
+      )}
+
+      <p className="storage-sync__help">
+        <InfoIcon />
+        <span>{t.syncPanel.dropboxHelp}</span>
+      </p>
+    </div>
+  );
+}
+
+/** ほかの端末と共有していない時の案内 */
+function NotShared() {
+  const t = useT();
+  return (
+    <div className="storage-sync storage-sync--empty">
+      <div className="storage-sync__empty-icon">
+        <HddIcon />
+      </div>
+      <h3 className="storage-sync__empty-title">{t.syncPanel.notShared.title}</h3>
+      <p className="storage-sync__empty-desc">{t.syncPanel.notShared.desc}</p>
+      <section className="storage-sync__actions">
+        <button
+          type="button"
+          className="storage-sync__sync-btn"
+          onClick={() => void window.api.openPreferencesWindow()}
+        >
+          {t.syncPanel.openSettings}
+        </button>
+      </section>
     </div>
   );
 }

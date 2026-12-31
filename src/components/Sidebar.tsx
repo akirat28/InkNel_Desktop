@@ -89,7 +89,7 @@ interface Props {
   onDeleteFolder: (folderPath: string) => void;
   /**
    * 設定で指定されたファイル保存先フォルダパス。
-   * 空文字列なら「保存先未設定」状態として StorageSyncPanel の代わりに案内を表示する。
+   * 空文字列なら既定の保存先。StorageSyncPanel が表示の切り替えに使う。
    */
   storagePath: string;
   /** ノート開封履歴（新しい順）。'history' モードで表示 */
@@ -1112,10 +1112,8 @@ const Sidebar = forwardRef<SidebarHandle, Props>(function Sidebar(
             onSelectNote={onSelect}
             onCreateNote={onPluginCreateNote}
           />
-        ) : storagePath.trim().length > 0 ? (
-          <StorageSyncPanel />
         ) : (
-          <StorageNotConfigured />
+          <StorageSyncPanel storagePath={storagePath} />
         )}
       </div>
       {!collapsed && (
@@ -1747,42 +1745,5 @@ function FileItemIcon() {
       <path d="M3 1.75h5.5L13 6.25v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1z" />
       <path d="M8.5 1.75v4.5H13" />
     </svg>
-  );
-}
-
-/**
- * 保存先フォルダ未設定時にサイドバーの「同期」モードに表示する案内。
- * 設定画面の「データ共有」カテゴリへユーザーを誘導する。
- */
-function StorageNotConfigured() {
-  return (
-    <div className="storage-sync storage-sync--empty">
-      <div className="storage-sync__empty-icon" aria-hidden="true">
-        <svg
-          width="40"
-          height="40"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x="3" y="5" width="18" height="6" rx="1.2" />
-          <rect x="3" y="13" width="18" height="6" rx="1.2" />
-          <line x1="17" y1="8" x2="17" y2="8.01" />
-          <line x1="17" y1="16" x2="17" y2="16.01" />
-        </svg>
-      </div>
-      <h3 className="storage-sync__empty-title">保存先が未設定です</h3>
-      <p className="storage-sync__empty-desc">
-        ノートを外部フォルダ（iCloud Drive 等）に保存して
-        他デバイスと同期するには、設定で
-        <strong>ファイル保存先フォルダ</strong>を指定してください。
-      </p>
-      <p className="storage-sync__empty-hint">
-        設定 → <strong>データ共有</strong> → 「フォルダを変更」
-      </p>
-    </div>
   );
 }

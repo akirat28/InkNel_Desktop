@@ -3865,6 +3865,7 @@ export default function App() {
       <PasswordDialog
         open={passwordDialogOpen}
         onClose={handlePasswordDialogClose}
+        usesDefaultPassword={settings.protectionPassword === DEFAULT_SETTINGS.protectionPassword}
         onSubmit={handlePasswordSubmit}
         description={
           passwordPurpose?.kind === 'unprotect'

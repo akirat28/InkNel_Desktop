@@ -616,25 +616,6 @@ body.is-selection-contained .is-selection-root {
   max-width: 240px;
 }
 
-.storage-sync__empty-desc strong {
-  color: var(--fg);
-  font-weight: 600;
-}
-
-.storage-sync__empty-hint {
-  margin: 4px 0 0;
-  padding: 6px 10px;
-  font-size: 11px;
-  color: var(--fg-muted);
-  background: var(--bg);
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-}
-
-.storage-sync__empty-hint strong {
-  color: var(--accent);
-}
-
 /* ===== ヒーロー: HDD アイコン + 保存先パス ===== */
 .storage-sync__hero {
   display: flex;
@@ -5656,6 +5637,26 @@ body.is-selection-contained .is-selection-root {
   color: var(--fg-muted);
 }
 
+.password-body__digits {
+  display: inline-flex;
+  gap: 4px;
+  margin: 0 6px;
+  vertical-align: middle;
+}
+
+.password-body__digit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 22px;
+  border: 1px solid var(--fg-muted);
+  border-radius: 4px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--fg);
+}
+
 .password-body__input {
   width: 100%;
   background: var(--bg);
@@ -7339,28 +7340,6 @@ body.is-selection-contained .is-selection-root {
   font-weight: 600;
 }
 
-/* 履歴ターン数: 2 つの select を横並び (チャット / 編集) */
-.ai-panel__history-grid {
-  display: flex;
-  gap: 16px;
-  align-items: flex-end;
-  flex-wrap: wrap;
-}
-.ai-panel__history-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 140px;
-}
-.ai-panel__history-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--fg-muted);
-}
-.ai-panel__history-item .ai-panel__row-select {
-  width: 100%;
-}
-
 /* プロバイダ固有の取得手順注記。通常 desc より少し控えめに表示 */
 .ai-panel__row-desc--note {
   margin-top: 6px;
@@ -8459,6 +8438,27 @@ body.is-selection-contained .is-selection-root {
 .share-methods__status.is-current {
   color: var(--accent);
   font-weight: 600;
+}
+.share-methods__recommend {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.share-methods__recommend p {
+  margin: 4px 0 0;
+}
+.share-methods__badge {
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .share-methods__detail {
   margin-top: 10px;

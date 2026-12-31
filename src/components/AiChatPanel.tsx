@@ -5,6 +5,7 @@ import {
   type CSSProperties,
 } from 'react';
 import {
+  AI_HISTORY_TURNS,
   AI_PROVIDER_OPTIONS,
   aiConnection,
   getActiveAiSettings,
@@ -711,14 +712,10 @@ export default function AiChatPanel({
       const basePrompt = aiActive.basePrompt.trim();
       const allowNoteActions = chatMode === 'edit';
       // ===== 履歴トリミング =====
-      // モードに応じてユーザー指定のターン数 (= user+assistant ペア数) で
+      // 設定した履歴の量とモードに応じたターン数 (= user+assistant ペア数) で
       // 履歴を絞り込む。長セッションでのコスト爆発と、古い応答による
-      // 判断揺らぎを抑える。最新のユーザーメッセージは必ず含まれる。
-      const turnLimit =
-        chatMode === 'edit'
-          ? settings.aiEditHistoryTurns
-          : settings.aiChatHistoryTurns;
-      const messageLimit = Math.max(2, turnLimit * 2);
+      // 判断揺らぎを抑える。今回のユーザーメッセージはターン数に含めない (+1)。
+      const messageLimit = AI_HISTORY_TURNS[settings.aiHistoryLevel][chatMode] * 2 + 1;
       const sendableMessages = nextMessages.filter(
         (m) => !m.sentNoteIds?.some((id) => lockedSecretIds.has(id)),
       );

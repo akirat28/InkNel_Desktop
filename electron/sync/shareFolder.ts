@@ -33,7 +33,9 @@ export function listShareMethods(): ShareMethod[] {
   const userData = app.getPath('userData');
   return [
     { id: 'none', folder: userData, current: root === real(userData) },
-    ...detectProviders().map(({ id, path }) => {
+    // Dropbox はログインして同期する方式 (dropbox.ts) だけにする。Dropbox のフォルダを
+    // 保存先にしている場合は、画面では「ネットワークドライブ」として扱う
+    ...detectProviders().filter(({ id }) => id !== 'dropbox').map(({ id, path }) => {
       const base = path && real(path);
       return {
         id,
