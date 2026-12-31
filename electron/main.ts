@@ -761,10 +761,6 @@ function createWindow(): void {
     mainWindow.show();
   });
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
-  });
-
   // 全画面中は信号機ボタンが消えるので、renderer 側でタイトルバー用の
   // 余白を詰められるよう状態変化を通知する。
   mainWindow.on('enter-full-screen', () =>

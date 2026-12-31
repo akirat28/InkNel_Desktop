@@ -79,6 +79,20 @@ describe('parseSettings', () => {
     expect(parsed.sidebarWidth).toBe(DEFAULT_SETTINGS.sidebarWidth);
   });
 
+  test.each([100, 1000] as const)('両方の履歴上限を %i 件で保存・復元できる', (limit) => {
+    const search = settingToRecord('searchHistoryLimit', limit);
+    const open = settingToRecord('historyLimit', limit);
+    const settings = parseSettings({ [search.key]: search.value, [open.key]: open.value });
+    expect(settings.searchHistoryLimit).toBe(limit);
+    expect(settings.historyLimit).toBe(limit);
+  });
+
+  test.each(['', '101', 'invalid'])('不正な履歴上限 %j はそれぞれの既定値に戻る', (value) => {
+    const settings = parseSettings({ 'search.historyLimit': value, 'history.limit': value });
+    expect(settings.searchHistoryLimit).toBe(DEFAULT_SETTINGS.searchHistoryLimit);
+    expect(settings.historyLimit).toBe(DEFAULT_SETTINGS.historyLimit);
+  });
+
   test('sidebarWidth は min/max にクランプされる', () => {
     expect(parseSettings({ 'ui.sidebarWidth': '10' }).sidebarWidth).toBe(320);
     expect(parseSettings({ 'ui.sidebarWidth': '9999' }).sidebarWidth).toBe(480);

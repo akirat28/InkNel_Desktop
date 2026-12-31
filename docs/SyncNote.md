@@ -287,6 +287,5 @@ OS 同期クライアントがファイル変更を検知 → 自動でクラウ
 | `electron/db/notes.ts` | `upsertNoteFromSync()` — タイムスタンプを保持したまま DB に upsert |
 | `src/settings.ts` | `ShareProvider` 型、`shareProvider` 設定の parse/serialize |
 | `src/components/PreferencesModal.tsx` | 共有パネル（プロバイダ選択 + ステータス + 同期ボタン） |
-| `src/components/SyncPanel.tsx` | サイドバー同期モード（進捗表示 + 結果表示） |
 | `src/App.tsx` | 起動時自動同期、`selectNote` 内のバックグラウンドチェック、`handleStartSync`、同期状態管理 |
 | `src/global.d.ts` | `ShareApi` / `ShareStatus` / `ShareSyncResult` / `ShareSyncProgress` 型定義 |

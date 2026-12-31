@@ -122,18 +122,6 @@ export function aiConnection(s: AppSettings): {
  */
 export type ShareProvider = 'none' | 'icloud' | 'dropbox' | 'gdrive';
 
-export interface ShareProviderOption {
-  value: ShareProvider;
-  label: string;
-}
-
-export const SHARE_PROVIDER_OPTIONS: ShareProviderOption[] = [
-  { value: 'none', label: '無効' },
-  { value: 'icloud', label: 'iCloud Drive' },
-  { value: 'dropbox', label: 'Dropbox' },
-  { value: 'gdrive', label: 'Google Drive' },
-];
-
 /** ノート本文のフォントファミリー（system はブラウザ既定の system-ui スタック） */
 export type FontFamily = 'system' | 'sans' | 'serif' | 'mono';
 
@@ -211,8 +199,6 @@ export const DATE_FORMAT_OPTIONS: DateFormatOption[] = [
 
 export const DEFAULT_DATE_FORMAT = 'YYYY-MM-DD';
 
-export const SEARCH_HISTORY_LIMIT_OPTIONS: SearchHistoryLimit[] = [100, 1000];
-export const OPEN_HISTORY_LIMIT_OPTIONS: OpenHistoryLimit[] = [100, 1000];
 
 /** カレンダープラグインの個別設定 */
 export interface CalendarPluginSettings {
@@ -534,7 +520,7 @@ export function parseSettings(raw: Record<string, string>): AppSettings {
       raw['sidebar.folderCountVisibility'],
       DEFAULT_SETTINGS.folderCountVisibility,
     ),
-    historyLimit: parseOpenHistoryLimit(
+    historyLimit: parseHistoryLimit(
       raw['history.limit'],
       DEFAULT_SETTINGS.historyLimit,
     ),
@@ -836,15 +822,6 @@ function parseHistoryLimit(
   v: string | undefined,
   fallback: SearchHistoryLimit,
 ): SearchHistoryLimit {
-  const n = Number(v);
-  if (n === 100 || n === 1000) return n;
-  return fallback;
-}
-
-function parseOpenHistoryLimit(
-  v: string | undefined,
-  fallback: OpenHistoryLimit,
-): OpenHistoryLimit {
   const n = Number(v);
   if (n === 100 || n === 1000) return n;
   return fallback;

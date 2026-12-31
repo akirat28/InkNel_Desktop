@@ -110,16 +110,6 @@ export async function readFrontMatterOnly(
   }
 }
 
-/** async 版の readBodyWithMeta（同期版は同期実行が必要な箇所のみで使用） */
-export async function readBodyWithMetaAsync(
-  id: string,
-): Promise<{ meta: NoteFrontMatter; body: string }> {
-  const p = notePath(id);
-  if (!existsSync(p)) return { meta: {}, body: '' };
-  const raw = await fsp.readFile(p, 'utf-8');
-  return parseFrontMatter(raw);
-}
-
 /**
  * 後方互換: front-matter 無しで素の本文だけを書き出す。
  * 既存呼び出し元のため残しているが、新規コードは `writeNoteFile` を使うこと。
