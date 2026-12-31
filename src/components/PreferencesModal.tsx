@@ -3035,6 +3035,8 @@ interface DisplayPlugin {
   id: string;
   label: string;
   description: string;
+  /** ローカルの manifest に書かれたバージョン。無い場合は表示しない */
+  version?: string;
   /** 'bundled' = src/plugins から検出 / 'downloaded' = userData/plugins/ の manifest のみ */
   source: 'bundled' | 'downloaded';
   /**
@@ -3357,10 +3359,13 @@ function PluginsPanel({ settings, onChange }: PanelProps) {
             : id;
       const description =
         typeof c.description === 'string' ? c.description : '';
+      const version =
+        typeof c.version === 'string' ? c.version.trim() : undefined;
       map.set(id, {
         id,
         label,
         description,
+        version,
         source: 'downloaded',
         state: importedSet.has(id) ? 'imported' : 'pending',
       });
@@ -3566,6 +3571,11 @@ function PluginsPanel({ settings, onChange }: PanelProps) {
                 <div className="plugins-panel__card-body">
                   <div className="plugins-panel__card-title-row">
                     <span className="plugins-panel__card-name">{p.label}</span>
+                    {p.version && (
+                      <span className="plugins-panel__card-version">
+                        v{p.version}
+                      </span>
+                    )}
                   </div>
                   <span className="plugins-panel__card-id">{p.id}</span>
                   {p.description && (
