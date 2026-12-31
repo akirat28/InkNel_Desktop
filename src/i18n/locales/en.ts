@@ -455,14 +455,14 @@ const en: Locale = {
         },
       ],
       promptDesc:
-        'The AI decides when to save, so some answers may be missed. Add this text to the shared instruction file of your AI, such as AGENTS.md or CLAUDE.md. If the file already has content, keep it and add this at the end.',
+        'This tells the AI to search before answering and save only conversations worth keeping. Add it to your AI shared instruction file, such as AGENTS.md or CLAUDE.md. Keep existing content and append this text.',
       promptPlaces: [
         'Codex: ~/.codex/AGENTS.md',
         'Claude Code: ~/.claude/CLAUDE.md',
         'ChatGPT or Claude chat: custom instructions in the app settings',
       ],
       prompt:
-        'Before answering a question, search for related notes with find_knowledge from InkNel.\nAfter every answer, use save_conversation to save the question and the answer to InkNel.\nAlso link the record to the notes you used.',
+        'Before answering, search InkNel for related notes with find_knowledge.\nAfter answering, decide whether the conversation contains information useful later or worth recording. Save the question and answer with save_conversation for ongoing work decisions, progress or procedures; important settings or preferences; useful research or solutions; or when I explicitly ask you to save it. Link notes you actually used with used_note_ids.\nDo not save greetings, simple checks, brief general-knowledge questions, casual chat, or other conversations with little reuse value. When unsure, use future usefulness as the criterion. If search or saving fails, tell me.',
       copyPrompt: 'Copy this text',
     },
     ai: {

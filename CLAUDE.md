@@ -8,10 +8,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 
 
-質問に回答する前に、InkNelのfind_knowledgeで関連するノートを検索してください。
-回答後は毎回、save_conversationを使用して質問と回答をInkNelに保存してください。
-参考にしたノートとの関連付けも行ってください。
-
 ## コマンド
 
 テストは Electron を Node として使うと、`better-sqlite3` をリビルドせずに実行できます。ホストの Node のバージョンに依存せず、`npm run dev` 用のバイナリも壊れないため、`npm test` よりこちらを優先してください。
