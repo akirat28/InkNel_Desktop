@@ -6,6 +6,7 @@ import LinkPopover from './LinkPopover';
 import ColorPicker from './ColorPicker';
 import TemplatePicker from './TemplatePicker';
 import { formatDate } from '../utils/dateFormat';
+import type { InlineMark } from '../utils/inlineMarkToggle';
 import { stripColorSpans } from '../utils/colorSpan';
 import { listPlugins } from '../plugins/registry';
 import { getRuntimePlugins, subscribeRuntimePlugins } from '../plugins/runtimeLoader';
@@ -138,6 +139,7 @@ export default function EditorToolbar({
 }: Props) {
   const wrap = (before: string, after: string, placeholder?: string) =>
     editorRef.current?.wrap(before, after, placeholder);
+  const toggleMark = (kind: InlineMark) => editorRef.current?.toggleInlineMark(kind);
   const prefix = (p: string) => editorRef.current?.prefixLine(p);
   const insert = (s: string) => editorRef.current?.insert(s);
 
@@ -394,10 +396,10 @@ export default function EditorToolbar({
       <div className="md-toolbar__divider" />
 
       <div className="md-toolbar__group">
-        <ToolBtn label="太字 (**…**)" onClick={() => wrap('**', '**', '太字')}>
+        <ToolBtn label="太字 (**…**)" onClick={() => toggleMark('bold')}>
           <strong>B</strong>
         </ToolBtn>
-        <ToolBtn label="斜体 (*…*)" onClick={() => wrap('*', '*', '斜体')}>
+        <ToolBtn label="斜体 (*…*)" onClick={() => toggleMark('italic')}>
           <em>I</em>
         </ToolBtn>
         <ToolBtn
@@ -414,13 +416,13 @@ export default function EditorToolbar({
         </ToolBtn>
         <ToolBtn
           label="取り消し線 (~~…~~)"
-          onClick={() => wrap('~~', '~~', '取り消し線')}
+          onClick={() => toggleMark('strike')}
         >
           <span style={{ textDecoration: 'line-through' }}>S</span>
         </ToolBtn>
         <ToolBtn
           label="インラインコード (`…`)"
-          onClick={() => wrap('`', '`', 'code')}
+          onClick={() => toggleMark('code')}
         >
           <code>{'<>'}</code>
         </ToolBtn>

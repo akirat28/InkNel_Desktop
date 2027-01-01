@@ -3,6 +3,7 @@ import { buildCalendarGrid } from '../src/calendar/calendarGrid';
 import { computeNotePathForDate } from '../src/calendar/dateClickHandler';
 import {
   AI_HISTORY_TURNS,
+  availableAiProviders,
   parseSettings,
   reuseUnchangedSettings,
   settingToRecord,
@@ -19,6 +20,14 @@ describe('parseSettings', () => {
       chatgpt,
     });
     expect(parseSettings({ [key]: value }).aiProviderSettings.chatgpt).toEqual(chatgpt);
+  });
+
+  test('Gemini の古い OpenAI 互換 Endpoint だけを既定に戻す', () => {
+    const endpointOf = (endpoint: string) => parseSettings({
+      'ai.providerSettings': JSON.stringify({ gemini: { token: 'g', endpoint, model: '', basePrompt: '' } }),
+    }).aiProviderSettings.gemini.endpoint;
+    expect(endpointOf('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions')).toBe('');
+    expect(endpointOf('https://gateway.example/v1beta/models')).toBe('https://gateway.example/v1beta/models');
   });
 
   test('空レコードからはすべて既定値を返す', () => {
@@ -180,4 +189,25 @@ test('カレンダーの YYYY/MM-DD は年だけをフォルダにし、作っ�
     todayRef: date,
   });
   expect(grid.filter((c) => c.hasNote).map((c) => c.ymd)).toEqual(['2026-05-04']);
+});
+
+describe('availableAiProviders', () => {
+  const names = (changes: Partial<AppSettings['aiProviderSettings']>, accountReady = false) =>
+    availableAiProviders(
+      { ...DEFAULT_SETTINGS, aiProviderSettings: { ...DEFAULT_SETTINGS.aiProviderSettings, ...changes } },
+      accountReady,
+    ).map(({ value }) => value);
+  const empty = { token: '', endpoint: '', model: '', basePrompt: '' };
+
+  test('Token がある AI だけを返す', () => {
+    expect(names({})).toEqual([]);
+    expect(names({ gemini: { ...empty, token: 'g' }, claudeCode: { ...empty, token: ' ' } })).toEqual(['gemini']);
+  });
+
+  test('ChatGPT をアカウントで使う時は、Token ではなくログイン状態で決める', () => {
+    const chatgpt = { ...empty, token: 'key', useAccount: true };
+    expect(names({ chatgpt })).toEqual([]);
+    expect(names({ chatgpt }, true)).toEqual(['chatgpt']);
+    expect(names({}, true)).toEqual([]);
+  });
 });

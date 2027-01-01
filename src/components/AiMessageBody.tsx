@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type MouseEvent } from 'react';
 import MarkdownIt from 'markdown-it';
 
 // AI 応答の Markdown を HTML に変換するための markdown-it インスタンス。
@@ -11,6 +11,20 @@ const md = new MarkdownIt({
   breaks: true,
 });
 
+// コードブロックは、言語名とコピーボタンの付いた枠で囲む
+const renderCode: NonNullable<typeof md.renderer.rules.fence> = (tokens, idx, _options, env) => {
+  const { escapeHtml } = md.utils;
+  const language = tokens[idx].info.trim().split(/\s+/)[0];
+  return (
+    '<div class="ai-chat__code"><div class="ai-chat__code-head">' +
+    `<span>${escapeHtml(language)}</span>` +
+    `<button type="button" class="ai-chat__code-copy">${escapeHtml(env.copyLabel)}</button>` +
+    `</div><pre><code>${escapeHtml(tokens[idx].content)}</code></pre></div>\n`
+  );
+};
+md.renderer.rules.fence = renderCode;
+md.renderer.rules.code_block = renderCode;
+
 /**
  * AI 応答 1 件分の Markdown 表示。
  *
@@ -18,11 +32,34 @@ const md = new MarkdownIt({
  * ストリーミングのたびに再レンダリングされる。text が変わらない応答の Markdown 変換を
  * 省くため memo 化している。props を増やすときは参照が安定した値だけを渡すこと。
  */
-export const AiMessageBody = memo(function AiMessageBody({ text }: { text: string }) {
+export const AiMessageBody = memo(function AiMessageBody({
+  text,
+  copyLabel,
+  copiedLabel,
+}: {
+  text: string;
+  copyLabel: string;
+  copiedLabel: string;
+}) {
+  const handleClick = (e: MouseEvent) => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('.ai-chat__code-copy');
+    const code = button?.closest('.ai-chat__code')?.querySelector('code')?.textContent;
+    if (!button || code == null) return;
+    void navigator.clipboard.writeText(code).then(
+      () => {
+        button.textContent = copiedLabel;
+        window.setTimeout(() => {
+          button.textContent = copyLabel;
+        }, 1500);
+      },
+      () => {},
+    );
+  };
   return (
     <div
       className="ai-chat__message ai-chat__message--assistant ai-chat__message--md"
-      dangerouslySetInnerHTML={{ __html: md.render(text) }}
+      onClick={handleClick}
+      dangerouslySetInnerHTML={{ __html: md.render(text, { copyLabel }) }}
     />
   );
 });

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -14,6 +15,7 @@ import {
   type AppSettings,
 } from '../settings';
 import { useT } from '../i18n';
+import AiModelMenu from './AiModelMenu';
 import DictationButton from './DictationButton';
 import type { NoteMeta } from '../global';
 import { resolveAiModel } from '../utils/aiModels';
@@ -25,6 +27,7 @@ import { extractPdfText } from '../utils/pdfText';
 interface Props {
   onClose: () => void;
   settings: AppSettings;
+  onSettingChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
   noteTitle: string;
   noteBody: string;
   /** 現在開いているノートの ID。未選択時は null。append アクションの宛先 */
@@ -85,7 +88,6 @@ export interface PersistedChatState {
   pendingNote: { title: string; folder: string } | null;
   /** 入力履歴 (シェル風の ↑↓ ナビ) */
   history: string[];
-  inputHeight: number;
 }
 
 // ===== AI ノート操作ディレクティブ =====
@@ -184,6 +186,14 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  /** ユーザーが入力した文そのもの。`text` には添付の一覧も入るため、再送と編集にはこちらを使う */
+  input?: string;
+  /** この質問に添えたファイル。続きの質問でも参照できるよう、履歴と一緒に送る */
+  attachments?: AiChatAttachment[];
+  /** この応答を作ったモデル。会話の途中で切り替えられるため、応答ごとに残す */
+  model?: string;
+  /** 同じ質問を送り直せる応答。ノートを操作した応答は、操作が重複するため対象外 */
+  canRetry?: boolean;
   /** このやり取りで AI に渡したノート。後で見えない状態になったら、履歴として送らない */
   sentNoteIds?: string[];
   /**
@@ -300,6 +310,39 @@ function formatBytes(size: number): string {
   return `${size} B`;
 }
 
+function attachmentKindLabel(kind: AiChatAttachment['kind']): string {
+  return kind === 'pdf' ? 'PDF' : kind === 'image' ? '画像' : 'テキスト';
+}
+
+const ICON_PATHS = {
+  copy: 'M5.5 5.5V3.25c0-.7.55-1.25 1.25-1.25h6c.7 0 1.25.55 1.25 1.25v6c0 .7-.55 1.25-1.25 1.25H10.5M3.25 5.5h6c.7 0 1.25.55 1.25 1.25v6c0 .7-.55 1.25-1.25 1.25h-6C2.55 14 2 13.45 2 12.75v-6c0-.7.55-1.25 1.25-1.25z',
+  check: 'M3 8.5l3.25 3.25L13 5',
+  retry: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9L13.5 5.7M13.5 2.5v3.2h-3.2',
+  edit: 'M10.5 3l2.5 2.5L5.5 13H3v-2.5zM9 4.5L11.5 7',
+  plus: 'M8 3v10M3 8h10',
+  chevron: 'M4.5 6.5L8 10l3.5-3.5',
+  up: 'M8 13V3M3.75 7.25L8 3l4.25 4.25',
+  down: 'M8 3v10M3.75 8.75L8 13l4.25-4.25',
+} as const;
+
+function ChatIcon({ name }: { name: keyof typeof ICON_PATHS }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={ICON_PATHS[name]} />
+    </svg>
+  );
+}
+
 function makeLocalId(prefix: string): string {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? `${prefix}-${crypto.randomUUID()}`
@@ -345,6 +388,7 @@ function buildAttachmentContext(attachments: AiChatAttachment[]): string {
 export default function AiChatPanel({
   onClose,
   settings,
+  onSettingChange,
   noteTitle,
   noteBody,
   activeId,
@@ -398,6 +442,23 @@ export default function AiChatPanel({
   } | null>(initialState?.pendingNote ?? null);
   // 送信中の AI 要求 ID。停止ボタンから ai.abort(reqId) で中断するために保持。
   const inflightRequestIdRef = useRef<string | null>(null);
+  // 停止ボタンで中断した時は、エラーにせず途中までの応答を残す
+  const stoppedRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const modelButtonRef = useRef<HTMLButtonElement>(null);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const closeModelMenu = useCallback(() => setModelMenuOpen(false), []);
+  const [showScrollDown, setShowScrollDown] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+
+  // チャットを開いたら、すぐ入力できるようにする
+  const wasCollapsedRef = useRef(collapsed);
+  useEffect(() => {
+    if (wasCollapsedRef.current && !collapsed) inputRef.current?.focus();
+    if (collapsed) setModelMenuOpen(false);
+    wasCollapsedRef.current = collapsed;
+  }, [collapsed]);
 
   // ----- 入力履歴ナビゲーション（↑↓キーで過去入力を呼び戻す、シェル風） -----
   // - historyRef: 送信済みの入力（chronological, 古い順）
@@ -449,42 +510,6 @@ export default function AiChatPanel({
     return false;
   };
 
-  // ----- 入力ボックスの高さ調整（上端のグリップを掴んでドラッグ） -----
-  // ブラウザ既定の右下リサイズハンドルは使わず、テキスト領域の真上に
-  // 専用のつまみを配置。ドラッグ中は body にカーソル / select 無効化のクラスを付与。
-  const INPUT_MIN_H = 64;
-  const INPUT_MAX_H = 360;
-  const [inputHeight, setInputHeight] = useState(initialState?.inputHeight ?? 96);
-  const resizeRef = useRef<{ startY: number; startH: number } | null>(null);
-
-  const handleResizerMouseDown = (e: React.MouseEvent) => {
-    e.preventDefault();
-    resizeRef.current = { startY: e.clientY, startH: inputHeight };
-    document.body.style.cursor = 'ns-resize';
-    document.body.style.userSelect = 'none';
-
-    const onMove = (ev: MouseEvent) => {
-      const ref = resizeRef.current;
-      if (!ref) return;
-      // 上方向ドラッグ (clientY が小さくなる) で高さを増やす
-      const delta = ref.startY - ev.clientY;
-      const next = Math.min(
-        INPUT_MAX_H,
-        Math.max(INPUT_MIN_H, ref.startH + delta),
-      );
-      setInputHeight(next);
-    };
-    const onUp = () => {
-      resizeRef.current = null;
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
-
   // ノートごとに独立したチャット状態を実現するため、App 側に Map で持って
   // もらう。state が変わるたびに最新スナップショットを通知し、ノート切り替え
   // (本コンポーネントの再マウント) や、後でピン留めタブを再選択した時の
@@ -498,7 +523,6 @@ export default function AiChatPanel({
       attachments,
       pendingNote,
       history: historyRef.current.slice(),
-      inputHeight,
     });
   }, [
     draft,
@@ -506,7 +530,6 @@ export default function AiChatPanel({
     messages,
     attachments,
     pendingNote,
-    inputHeight,
     onStateChange,
   ]);
 
@@ -550,9 +573,16 @@ export default function AiChatPanel({
     );
   };
 
-  const handleSubmit = async () => {
-    const text = draft.trim();
-    if ((!text && attachments.length === 0) || busy) return;
+  /**
+   * `text` を `history` の続きとして送る。再生成と編集では、
+   * 送り直すメッセージより前だけを `history` に渡す。
+   */
+  const sendMessage = async (
+    text: string,
+    history: ChatMessage[],
+    files: AiChatAttachment[],
+  ) => {
+    if ((!text && files.length === 0) || busy) return;
     const aiActive = getActiveAiSettings(settings);
     if (!isAiConfigured(settings)) {
       setMessages((prev) => [
@@ -579,22 +609,33 @@ export default function AiChatPanel({
     }
     const now = Date.now();
     const visibleUserText =
-      attachments.length > 0
+      files.length > 0
         ? [
             text || '添付ファイルを参照してください。',
             '',
-            ...attachments.map(
+            ...files.map(
               (a) =>
-                `[添付: ${a.kind === 'pdf' ? 'PDF' : '画像'}] ${a.name} (${formatBytes(a.size)})`,
+                `[添付: ${attachmentKindLabel(a.kind)}] ${a.name} (${formatBytes(a.size)})`,
             ),
           ].join('\n')
         : text;
     const sentNoteIds =
       activeId && !noteIsLocked ? [activeId, ...linkedNotes.map((n) => n.id)] : [];
     const nextMessages: ChatMessage[] = [
-      ...messages,
-      { id: `u-${now}`, role: 'user', text: visibleUserText, sentNoteIds },
+      ...history,
+      {
+        id: `u-${now}`,
+        role: 'user',
+        text: visibleUserText,
+        input: text,
+        attachments: files,
+        sentNoteIds,
+      },
     ];
+    // 読み返している途中でも、送ったら最新の位置へ移る
+    isPinnedToBottomRef.current = true;
+    stoppedRef.current = false;
+    setEditing(null);
     setMessages(nextMessages);
     // 履歴に追加（直前と同じ内容は重複追加しない）
     const hist = historyRef.current;
@@ -604,7 +645,6 @@ export default function AiChatPanel({
     }
     historyIndexRef.current = -1;
     draftBufferRef.current = '';
-    setDraft('');
     setBusy(true);
     // 停止ボタンから中断できるように、要求 ID を生成して ref に保持
     const requestId =
@@ -623,7 +663,13 @@ export default function AiChatPanel({
     // 中間状態を作ってしまう) ので一括クリアして「戻す」ボタンを消す。
     setMessages((current) => [
       ...current.map((m) => (m.undo ? { ...m, undo: undefined } : m)),
-      { id: placeholderId, role: 'assistant', text: '', sentNoteIds },
+      {
+        id: placeholderId,
+        role: 'assistant',
+        text: '',
+        model: getActiveModelName(settings),
+        sentNoteIds,
+      },
     ]);
     // ディレクティブを正確にパースするために raw 蓄積も保持
     let rawAccum = '';
@@ -700,14 +746,6 @@ export default function AiChatPanel({
         );
         augmentedLastUserContent = sections.join('\n');
       }
-      const attachmentContext = buildAttachmentContext(attachments);
-      if (attachmentContext) {
-        augmentedLastUserContent = [
-          augmentedLastUserContent,
-          '',
-          attachmentContext,
-        ].join('\n');
-      }
       // basePrompt は空文字なら送らない（main 側でも trim チェックしている）
       const basePrompt = aiActive.basePrompt.trim();
       const allowNoteActions = chatMode === 'edit';
@@ -723,6 +761,15 @@ export default function AiChatPanel({
         sendableMessages.length > messageLimit
           ? sendableMessages.slice(-messageLimit)
           : sendableMessages;
+      const sentFiles = trimmedMessages.flatMap((m) => m.attachments ?? []);
+      const attachmentContext = buildAttachmentContext(sentFiles);
+      if (attachmentContext) {
+        augmentedLastUserContent = [
+          augmentedLastUserContent,
+          '',
+          attachmentContext,
+        ].join('\n');
+      }
       const response = await window.api.ai.chat(
         {
           ...aiConnection(settings),
@@ -741,7 +788,7 @@ export default function AiChatPanel({
             relatedNotes,
             unlockedSecretIds: [...openSecretIds],
           },
-          attachments: attachments
+          attachments: sentFiles
             .filter((a) => a.kind === 'image' && a.dataUrl)
             .map((a) => ({
               kind: 'image' as const,
@@ -762,7 +809,9 @@ export default function AiChatPanel({
         (actions.length > 0 ? '（操作を実行しました）' : '');
       setMessages((current) =>
         current.map((m) =>
-          m.id === placeholderId ? { ...m, text: visibleText } : m,
+          m.id === placeholderId
+            ? { ...m, text: visibleText, canRetry: actions.length === 0 }
+            : m,
         ),
       );
       // ディレクティブ実行（失敗はチャットにエラー注記として残す）
@@ -865,11 +914,15 @@ export default function AiChatPanel({
       }
     } catch (err) {
       // 失敗時はプレースホルダをエラーメッセージで置き換える。
-      const errText = ipcErrorMessage(err);
+      // 自分で止めた時は、届いた分をそのまま残す。ノートの操作は実行しない。
+      const partial = stoppedRef.current ? stripActionsForDisplay(rawAccum) : '';
+      const errText = stoppedRef.current
+        ? partial || t.aiChat.stopped
+        : ipcErrorMessage(err);
       setMessages((current) =>
         current.map((m) =>
           m.id === placeholderId
-            ? { ...m, id: `e-${Date.now()}`, text: errText }
+            ? { ...m, id: `e-${Date.now()}`, text: errText, model: partial ? m.model : undefined, canRetry: true }
             : m,
         ),
       );
@@ -878,6 +931,67 @@ export default function AiChatPanel({
       inflightRequestIdRef.current = null;
       setBusy(false);
     }
+  };
+
+  const handleSubmit = () => {
+    if (busy || (!draft.trim() && attachments.length === 0)) return;
+    const text = draft.trim();
+    // 接続の設定が済んでいない時は、入力した文を消さない
+    if (isAiConfigured(settings)) {
+      setDraft('');
+      setAttachments([]);
+    }
+    void sendMessage(text, messages, attachments);
+    inputRef.current?.focus();
+  };
+
+  const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
+
+  /** 最後の質問を `text` に置き換えて送り直す。それより後の応答は新しい応答に置き換わる */
+  const resendLast = (text: string) => {
+    if (busy || lastUserIndex < 0) return;
+    void sendMessage(
+      text.trim(),
+      messages.slice(0, lastUserIndex),
+      messages[lastUserIndex].attachments ?? [],
+    );
+    inputRef.current?.focus();
+  };
+
+  const handleCopy = async (message: ChatMessage) => {
+    try {
+      await navigator.clipboard.writeText(message.input || message.text);
+    } catch {
+      return;
+    }
+    setCopiedId(message.id);
+    window.setTimeout(
+      () => setCopiedId((current) => (current === message.id ? null : current)),
+      1500,
+    );
+  };
+
+  const scrollToBottom = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    isPinnedToBottomRef.current = true;
+    setShowScrollDown(false);
+    el.scrollTop = el.scrollHeight;
+  };
+
+  const copyButton = (message: ChatMessage) => {
+    const label = copiedId === message.id ? t.aiChat.copied : t.aiChat.copy;
+    return (
+      <button
+        type="button"
+        className="ai-chat__icon-btn"
+        onClick={() => void handleCopy(message)}
+        title={label}
+        aria-label={label}
+      >
+        <ChatIcon name={copiedId === message.id ? 'check' : 'copy'} />
+      </button>
+    );
   };
 
   /**
@@ -894,6 +1008,17 @@ export default function AiChatPanel({
     el.scrollTop = el.scrollHeight;
   }, [messages]);
 
+  // 入力欄が伸びたり添付が増えたりして一覧が縮んでも、最新の応答を隠さない
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (isPinnedToBottomRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   /**
    * メッセージリストのスクロールイベントハンドラ。
    * 最下部付近 (80px 以内) にいるかどうかで isPinnedToBottomRef を切り替え、
@@ -906,6 +1031,7 @@ export default function AiChatPanel({
     const distanceFromBottom =
       el.scrollHeight - el.scrollTop - el.clientHeight;
     isPinnedToBottomRef.current = distanceFromBottom < 80;
+    setShowScrollDown(distanceFromBottom >= 80);
   };
 
   /**
@@ -969,7 +1095,8 @@ export default function AiChatPanel({
     try {
       const body = buildMarkdownFromMessages(
         messages.map((m) => ({ role: m.role, text: m.text })),
-        getActiveModelName(settings),
+        [...new Set(messages.flatMap((m) => m.model ?? []))].join(', ') ||
+          getActiveModelName(settings),
         // 会話のノートは AI アプリからも読めるので、シークレットノートの題名を残さない
         activeId && (noteIsLocked || openSecretIds.has(activeId)) ? '' : noteTitle,
       );
@@ -1009,6 +1136,8 @@ export default function AiChatPanel({
     if (messages.length === 0) return;
     if (!window.confirm('現在のチャット履歴をすべて削除しますか?')) return;
     setMessages([]);
+    setEditing(null);
+    setShowScrollDown(false);
     setDraft('');
     setAttachments([]);
     historyIndexRef.current = -1;
@@ -1113,6 +1242,7 @@ export default function AiChatPanel({
   const handleStop = () => {
     const id = inflightRequestIdRef.current;
     if (!id || typeof window.api?.ai?.abort !== 'function') return;
+    stoppedRef.current = true;
     void window.api.ai.abort(id);
   };
 
@@ -1187,19 +1317,143 @@ export default function AiChatPanel({
           ×
         </button>
       </header>
-      <div
-        className="ai-chat__messages"
-        ref={messagesContainerRef}
-        onScroll={handleMessagesScroll}
-      >
-        {messages.length === 0 ? (
-          <p className="ai-chat__empty">{t.aiChat.emptyState}</p>
-        ) : (
-          messages.map((message) =>
-            message.role === 'assistant' ? (
-              // AI 応答は Markdown としてレンダリング
-              <div key={message.id} className="ai-chat__message-block">
-                <AiMessageBody text={message.text} />
+      <div className="ai-chat__body">
+        <div
+          className="ai-chat__messages"
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+        >
+          {messages.length === 0 && (
+            <div className="ai-chat__empty">
+              <p className="ai-chat__empty-title">{t.aiChat.emptyTitle}</p>
+              <p className="ai-chat__empty-desc">{t.aiChat.emptyState}</p>
+            </div>
+          )}
+          {messages.map((message, index) => {
+            const isLast = index === messages.length - 1;
+            if (message.role === 'user') {
+              // AI がノートを操作した後に送り直すと、操作が重複し「戻す」も失われる
+              const canEdit =
+                !busy &&
+                index === lastUserIndex &&
+                messages[index + 1]?.canRetry !== false;
+              if (editing?.id === message.id && canEdit) {
+                const submitEdit = () => {
+                  if (editing.text.trim()) resendLast(editing.text);
+                };
+                return (
+                  <div key={message.id} className="ai-chat__edit">
+                    <textarea
+                      className="ai-chat__edit-input"
+                      value={editing.text}
+                      aria-label={t.aiChat.editMessage}
+                      autoFocus
+                      onFocus={(e) => {
+                        const end = e.target.value.length;
+                        e.target.setSelectionRange(end, end);
+                      }}
+                      onChange={(e) => setEditing({ id: message.id, text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.key === 'Process') return;
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          submitEdit();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setEditing(null);
+                        }
+                      }}
+                    />
+                    <div className="ai-chat__edit-actions">
+                      <button
+                        type="button"
+                        className="ai-chat__pill-btn"
+                        onClick={() => setEditing(null)}
+                      >
+                        {t.aiChat.editCancel}
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chat__pill-btn ai-chat__pill-btn--primary"
+                        onClick={submitEdit}
+                        disabled={!editing.text.trim()}
+                      >
+                        {t.aiChat.send}
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              // ユーザー入力はプレーンテキスト（pre-wrap で改行保持）
+              return (
+                <div
+                  key={message.id}
+                  className="ai-chat__message-block ai-chat__message-block--user"
+                >
+                  <div className="ai-chat__message ai-chat__message--user">
+                    {message.text}
+                  </div>
+                  <div className="ai-chat__message-actions">
+                    {copyButton(message)}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="ai-chat__icon-btn"
+                        onClick={() =>
+                          setEditing({ id: message.id, text: message.input ?? message.text })
+                        }
+                        title={t.aiChat.editMessage}
+                        aria-label={t.aiChat.editMessage}
+                      >
+                        <ChatIcon name="edit" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+            if (busy && isLast && message.text === '') {
+              return (
+                <div
+                  key={message.id}
+                  className="ai-chat__thinking"
+                  role="status"
+                  aria-label={t.aiChat.waitingResponse}
+                >
+                  <span className="ai-chat__thinking-dot" />
+                </div>
+              );
+            }
+            // AI 応答は Markdown としてレンダリング
+            return (
+              <div
+                key={message.id}
+                className={`ai-chat__message-block${isLast ? ' is-last' : ''}`}
+              >
+                <AiMessageBody
+                  text={message.text}
+                  copyLabel={t.aiChat.copy}
+                  copiedLabel={t.aiChat.copied}
+                />
+                {!(busy && isLast) && (
+                  <div className="ai-chat__message-actions">
+                    {copyButton(message)}
+                    {isLast && message.canRetry && lastUserIndex >= 0 && !busy && (
+                      <button
+                        type="button"
+                        className="ai-chat__icon-btn"
+                        onClick={() => {
+                          const question = messages[lastUserIndex];
+                          resendLast(question.input ?? question.text);
+                        }}
+                        title={t.aiChat.regenerate}
+                        aria-label={t.aiChat.regenerate}
+                      >
+                        <ChatIcon name="retry" />
+                      </button>
+                    )}
+                  </div>
+                )}
                 {message.undo && (
                   <div className="ai-chat__undo-row">
                     <button
@@ -1223,111 +1477,102 @@ export default function AiChatPanel({
                   </div>
                 )}
               </div>
-            ) : (
-              // ユーザー入力はプレーンテキスト（pre-wrap で改行保持）
-              <div
-                key={message.id}
-                className="ai-chat__message ai-chat__message--user"
-              >
-                {message.text}
-              </div>
-            ),
-          )
-        )}
-        {busy && messages[messages.length - 1]?.text === '' && (
-          <div
-            className="ai-chat__message ai-chat__message--assistant ai-chat__thinking"
-            role="status"
-            aria-label={t.aiChat.waitingResponse}
+            );
+          })}
+        </div>
+        {showScrollDown && (
+          <button
+            type="button"
+            className="ai-chat__scroll-down"
+            onClick={scrollToBottom}
+            title={t.aiChat.scrollToBottom}
+            aria-label={t.aiChat.scrollToBottom}
           >
-            {/* 思考中インジケータ: 3 つのドットが順番に跳ねる (iMessage 風)。
-                animation-delay を 0 / 0.16 / 0.32s ずらして波打つように見せる。 */}
-            <span className="ai-chat__thinking-dot" />
-            <span className="ai-chat__thinking-dot" />
-            <span className="ai-chat__thinking-dot" />
-          </div>
+            <ChatIcon name="down" />
+          </button>
         )}
       </div>
       <div className="ai-chat__composer">
-        {attachments.length > 0 && (
-          <div className="ai-chat__attachments" aria-label="AI添付ファイル">
-            {attachments.map((attachment) => (
-              <span key={attachment.id} className="ai-chat__attachment">
-                <span className="ai-chat__attachment-name">
-                  {attachment.kind === 'pdf'
-                    ? 'PDF'
-                    : attachment.kind === 'image'
-                      ? '画像'
-                      : 'テキスト'}
-                  : {attachment.name}
-                </span>
-                <span className="ai-chat__attachment-size">
-                  {formatBytes(attachment.size)}
-                </span>
-                <button
-                  type="button"
-                  className="ai-chat__attachment-remove"
-                  onClick={() =>
-                    setAttachments((prev) =>
-                      prev.filter((a) => a.id !== attachment.id),
-                    )
-                  }
-                  aria-label={`${attachment.name} をAI添付から外す`}
-                  title="添付から外す"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
         <div
           className="ai-chat__mode-toggle"
           role="radiogroup"
           aria-label={t.aiChat.modeChat + ' / ' + t.aiChat.modeEdit}
         >
-          <button
-            type="button"
-            className={`ai-chat__mode-btn ${chatMode === 'chat' ? 'is-active' : ''}`}
-            onClick={() => setChatMode('chat')}
-            role="radio"
-            aria-checked={chatMode === 'chat'}
-          >
-            {t.aiChat.modeChat}
-          </button>
-          <button
-            type="button"
-            className={`ai-chat__mode-btn ${chatMode === 'edit' ? 'is-active' : ''}`}
-            onClick={() => setChatMode('edit')}
-            role="radio"
-            aria-checked={chatMode === 'edit'}
-          >
-            {t.aiChat.modeEdit}
-          </button>
+          {(['chat', 'edit'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className={`ai-chat__mode-btn ${chatMode === mode ? 'is-active' : ''}`}
+              onClick={() => setChatMode(mode)}
+              role="radio"
+              aria-checked={chatMode === mode}
+            >
+              {mode === 'chat' ? t.aiChat.modeChat : t.aiChat.modeEdit}
+            </button>
+          ))}
         </div>
         {noteIsLocked && (
           <p className="ai-chat__secret-note" role="note">
             {t.aiChat.secretNotice}
           </p>
         )}
-        <p className="ai-chat__hint" aria-live="polite">
-          {chatMode === 'edit' ? t.aiChat.modeEditHint : t.aiChat.modeChatHint}
-        </p>
         <div
-          className="ai-chat__input-resizer"
-          onMouseDown={handleResizerMouseDown}
-          role="separator"
-          aria-orientation="horizontal"
+          className="ai-chat__input-box"
+          // 余白を押しても入力を始められるようにする
+          onMouseDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            e.preventDefault();
+            inputRef.current?.focus();
+          }}
         >
-          <span className="ai-chat__input-resizer-grip" aria-hidden="true" />
-        </div>
-        <div className="ai-chat__input-wrap">
+          {attachments.length > 0 && (
+            <div className="ai-chat__attachments" aria-label="AI添付ファイル">
+              {attachments.map((attachment) => (
+                <span key={attachment.id} className="ai-chat__attachment">
+                  {attachment.dataUrl && (
+                    <img
+                      className="ai-chat__attachment-thumb"
+                      src={attachment.dataUrl}
+                      alt=""
+                    />
+                  )}
+                  <span className="ai-chat__attachment-name" title={attachment.name}>
+                    {attachment.name}
+                  </span>
+                  <span className="ai-chat__attachment-size">
+                    {attachmentKindLabel(attachment.kind)} {formatBytes(attachment.size)}
+                  </span>
+                  <button
+                    type="button"
+                    className="ai-chat__attachment-remove"
+                    onClick={() =>
+                      setAttachments((prev) =>
+                        prev.filter((a) => a.id !== attachment.id),
+                      )
+                    }
+                    aria-label={`${attachment.name} をAI添付から外す`}
+                    title="添付から外す"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
             ref={inputRef}
             className="ai-chat__input"
             value={draft}
-            style={{ height: inputHeight }}
+            rows={1}
             placeholder={t.aiChat.placeholder}
+            aria-label={t.aiChat.placeholder}
+            onPaste={(e) => {
+              // 表計算ソフトなどは文字と一緒に画像も入れるため、文字がある時は文字を優先する
+              const { files } = e.clipboardData;
+              if (files.length === 0 || e.clipboardData.getData('text/plain')) return;
+              e.preventDefault();
+              void addDroppedFiles(files);
+            }}
             onChange={(e) => {
               setDraft(e.target.value);
               // ユーザーがキー入力で変更したら履歴閲覧モードから抜ける
@@ -1346,7 +1591,7 @@ export default function AiChatPanel({
               // Enter のみ → 送信。Shift+Enter は通常の改行（preventDefault しない）
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                void handleSubmit();
+                handleSubmit();
                 return;
               }
               // Escape → 進行中の AI 処理を中断
@@ -1356,39 +1601,89 @@ export default function AiChatPanel({
               }
             }}
           />
-          {window.api.platform === 'darwin' && <DictationButton inputRef={inputRef} />}
-        </div>
-        <div className="ai-chat__composer-actions">
-          <span className="ai-chat__model" aria-label="現在のAIとモデル">
-            AI: {getActiveProviderLabel(settings)} / Model:{' '}
-            {getActiveModelName(settings)}
-            {usesChatGptAccount(settings) && isChatGptReady(chatgpt) && (
-              <span className="ai-chat__plan">
-                {t.aiChat.usingChatGptPlan} <ChatGptUsageLink />
-              </span>
+          <div className="ai-chat__composer-actions">
+            {modelMenuOpen && (
+              <AiModelMenu
+                settings={settings}
+                onChange={onSettingChange}
+                accountReady={isChatGptReady(chatgpt)}
+                buttonRef={modelButtonRef}
+                inputRef={inputRef}
+                onClose={closeModelMenu}
+              />
             )}
-          </span>
-          <div className="ai-chat__composer-buttons">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                // 同じファイルを続けて選べるよう、読み取ってから値を空にする
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = '';
+                void addDroppedFiles(files);
+                inputRef.current?.focus();
+              }}
+            />
             <button
               type="button"
-              className="ai-chat__send"
-              onClick={() => void handleSubmit()}
-              disabled={(draft.trim().length === 0 && attachments.length === 0) || busy}
+              className="ai-chat__round-btn"
+              onClick={() => fileInputRef.current?.click()}
+              title={t.aiChat.attachTitle}
+              aria-label={t.aiChat.attach}
             >
-              {busy ? t.aiChat.sending : t.aiChat.send}
+              <ChatIcon name="plus" />
             </button>
             <button
+              ref={modelButtonRef}
               type="button"
-              className="ai-chat__stop"
-              onClick={handleStop}
-              disabled={!busy}
-              title={t.aiChat.stopTitle}
-              aria-label={t.aiChat.stop}
+              className="ai-chat__model"
+              onClick={() => setModelMenuOpen((open) => !open)}
+              aria-haspopup="dialog"
+              aria-expanded={modelMenuOpen}
+              title={`${t.aiChat.selectModel} (${getActiveProviderLabel(settings)} / ${getActiveModelName(settings)})`}
             >
-              {t.aiChat.stop}
+              <span className="ai-chat__model-name">
+                {isAiConfigured(settings) ? getActiveModelName(settings) : t.aiChat.selectModel}
+              </span>
+              <ChatIcon name="chevron" />
             </button>
+            <span className="ai-chat__composer-spacer" />
+            {window.api.platform === 'darwin' && <DictationButton inputRef={inputRef} />}
+            {busy ? (
+              <button
+                type="button"
+                className="ai-chat__send ai-chat__send--stop"
+                onClick={handleStop}
+                title={t.aiChat.stopTitle}
+                aria-label={t.aiChat.stop}
+              >
+                <span className="ai-chat__stop-mark" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ai-chat__send"
+                onClick={handleSubmit}
+                disabled={draft.trim().length === 0 && attachments.length === 0}
+                title={t.aiChat.send}
+                aria-label={t.aiChat.send}
+              >
+                <ChatIcon name="up" />
+              </button>
+            )}
           </div>
         </div>
+        {chatMode === 'edit' && (
+          <p className="ai-chat__hint" role="status">
+            {t.aiChat.modeEditHint}
+          </p>
+        )}
+        {usesChatGptAccount(settings) && isChatGptReady(chatgpt) && (
+          <p className="ai-chat__hint">
+            {t.aiChat.usingChatGptPlan} <ChatGptUsageLink />
+          </p>
+        )}
       </div>
       </div>{/* ai-chat__inner */}
       {isDragOver && (

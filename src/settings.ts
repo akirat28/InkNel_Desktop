@@ -102,6 +102,18 @@ export function isAiConfigured(s: AppSettings): boolean {
   return usesChatGptAccount(s) || getActiveAiSettings(s).token.trim().length > 0;
 }
 
+/**
+ * すぐに使える AI を、選択肢と同じ順で返す。
+ * ChatGPT をアカウントで使う設定の時は、ログイン状態 (`accountReady`) で判断する。
+ */
+export function availableAiProviders(s: AppSettings, accountReady: boolean): AiProviderOption[] {
+  return AI_PROVIDER_OPTIONS.filter(({ value }) =>
+    value === 'chatgpt' && s.aiProviderSettings.chatgpt.useAccount
+      ? accountReady
+      : s.aiProviderSettings[value].token.trim().length > 0,
+  );
+}
+
 /** AI を呼び出す時に渡す接続設定。アカウントを使う時は API キーと Endpoint を渡さない */
 export function aiConnection(s: AppSettings): {
   provider: AiProvider;
@@ -932,6 +944,10 @@ function parseAiProviderSettings(
                 : {}),
             };
           }
+        }
+        // 旧 Gemini 設定の OpenAI 互換 URL は、ネイティブ API の既定に戻す
+        if (/\/(?:openai|v1)\/chat\/completions/.test(base.gemini.endpoint)) {
+          base.gemini.endpoint = '';
         }
         return base;
       }

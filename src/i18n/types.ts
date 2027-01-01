@@ -232,16 +232,15 @@ export interface Locale {
   };
 
   aiChat: {
-    modeChat: string; // 「チャットモード」
-    modeEdit: string; // 「編集モード」
-    modeChatHint: string; // チャットモード時の hint 表示
-    modeEditHint: string; // 編集モード時の hint 表示
+    modeChat: string; // 「チャット」
+    modeEdit: string; // 「ノート編集」
+    modeEditHint: string; // 「ノート編集」の時の hint 表示
     title: string;
     placeholder: string;
     dictate: string;
     dictateTitle: string;
+    dictateStopTitle: string;
     send: string;
-    sending: string;
     stop: string;
     stopTitle: string;
     hint: string;
@@ -266,6 +265,20 @@ export interface Locale {
     clearChatTitle: string;
     closeAria: string;
     closeTitle: string;
+    emptyTitle: string;
+    stopped: string;
+    copy: string;
+    copied: string;
+    regenerate: string;
+    editMessage: string;
+    editCancel: string;
+    attach: string;
+    attachTitle: string;
+    scrollToBottom: string;
+    selectModel: string;
+    noAiAvailable: string;
+    loadingModels: string;
+    openAiSettings: string;
   };
 
   settings: {

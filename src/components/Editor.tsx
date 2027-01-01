@@ -51,6 +51,7 @@ import { markdownChange } from '../utils/markdownChange';
 import { insertTableCheckbox } from '../utils/markdownTable';
 import type { Theme } from '../settings';
 import { blockInsertion } from '../utils/blockInsertion';
+import { toggleInlineMark, type InlineMark } from '../utils/inlineMarkToggle';
 import { generatePdfThumbnail } from '../utils/pdfThumbnail';
 import Minimap from './Minimap';
 
@@ -532,6 +533,8 @@ export interface EditorHandle {
    */
   wrap(before: string, after: string, placeholder?: string): void;
   toggleCodeBlock(): void;
+  /** 選択範囲の太字・斜体・取り消し線・インラインコードを付け外しする。 */
+  toggleInlineMark(kind: InlineMark): void;
   /** 選択行の見出しレベルを変更する。0 は本文に戻す。 */
   setHeading(level: number): void;
   /** 選択行（複数行可）の各行頭に prefix を追加。 */
@@ -1039,6 +1042,13 @@ const Editor = forwardRef<EditorHandle, Props>(function Editor(
             head: from + before.length + inner.length,
           },
         });
+        view.focus();
+      },
+
+      toggleInlineMark(kind: InlineMark) {
+        const view = viewRef.current;
+        if (!view) return;
+        view.dispatch(toggleInlineMark(view.state, kind));
         view.focus();
       },
 

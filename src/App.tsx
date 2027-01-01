@@ -28,6 +28,7 @@ import Sidebar, {
 } from './components/Sidebar';
 import NoteHeader, { type ViewKey } from './components/NoteHeader';
 import TabBar from './components/TabBar';
+import ContextMenu, { type ContextMenuItem } from './components/ContextMenu';
 import TagBar from './components/TagBar';
 import PreferencesModal from './components/PreferencesModal';
 import FindDialog from './components/FindDialog';
@@ -3067,61 +3068,56 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler);
   }, [view, aiUndoSnapshot, activeId, undoAiTransform]);
 
-  const openAiTransformMenu = useCallback(
-    async (position: { x: number; y: number }) => {
-      if (aiBusy) return;
-      const m = locale.aiTransformMenu;
-      // 直前の整形を取り消せる場合のみ「取り消す」項目を先頭に出す
-      const canUndo =
-        aiUndoSnapshot !== null && aiUndoSnapshot.noteId === activeId;
-      const items: Array<{
-        id?: string;
-        label?: string;
-        enabled?: boolean;
-        separator?: boolean;
-      }> = [];
-      if (canUndo) {
-        items.push({ id: '__undoAiTransform', label: m.undoLast });
-        items.push({ separator: true });
-      }
-      items.push(
-        // OS ネイティブメニューにはタイトル行が無いため、disabled な
-        // ヘッダ項目 + separator で見出しを表現する。
-        // disabled のため OS の規約でグレーアウト表示になるが、ホバー反応・
-        // クリック反応とも無効化される。
-        { label: m.header, enabled: false },
-        { separator: true },
+  /** 「ノートを整形」メニュー。OS のメニューは文字の大きさを変えられないため、画面内に描く */
+  const [aiMenu, setAiMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuItem[];
+  } | null>(null);
+  const closeAiMenu = useCallback(() => setAiMenu(null), []);
+  // 開いた時のノートを対象にするため、ノートが変わったら閉じる
+  useEffect(closeAiMenu, [activeId, closeAiMenu]);
+
+  const toggleAiTransformMenu = (position: { x: number; y: number }) => {
+    if (aiMenu) {
+      closeAiMenu();
+      return;
+    }
+    if (aiBusy) return;
+    const m = locale.aiTransformMenu;
+    const action = (id: AiAction & keyof typeof m): ContextMenuItem => ({
+      label: m[id],
+      onClick: () => void runAiTransform(id),
+    });
+    const separator: ContextMenuItem = { separator: true };
+    // 直前の整形を取り消せる場合のみ「取り消す」項目を先頭に出す
+    const canUndo = aiUndoSnapshot !== null && aiUndoSnapshot.noteId === activeId;
+    setAiMenu({
+      ...position,
+      items: [
+        ...(canUndo ? [{ label: m.undoLast, onClick: undoAiTransform }, separator] : []),
+        { label: m.header, disabled: true },
+        separator,
         // ── 1. Markdown 変換（構造を壊さない最も穏当な整形）
-        { id: 'convertHtmlToMarkdown', label: m.convertHtmlToMarkdown },
-        { separator: true },
+        action('convertHtmlToMarkdown'),
+        separator,
         // ── 2. 全体要約
-        { id: 'summarizeWhole', label: m.summarizeWhole },
-        { separator: true },
+        action('summarizeWhole'),
+        separator,
         // ── 3. 部分整形 (タイトル / 見出し / 箇条書き / 表 / コード)
-        { id: 'generateTitleFromContent', label: m.generateTitleFromContent },
-        { id: 'summarizeByHeading', label: m.summarizeByHeading },
-        { id: 'organizeBullets', label: m.organizeBullets },
-        { id: 'formatTables', label: m.formatTables },
-        { id: 'improveCodeBlocks', label: m.improveCodeBlocks },
-        { separator: true },
+        action('generateTitleFromContent'),
+        action('summarizeByHeading'),
+        action('organizeBullets'),
+        action('formatTables'),
+        action('improveCodeBlocks'),
+        separator,
         // ── 4. 文体変換系 (お遊び的な変換)
-        { id: 'dialectKansai', label: m.dialectKansai },
-        { id: 'dialectInaka', label: m.dialectInaka },
-        { id: 'makeQuiz', label: m.makeQuiz },
-      );
-      const action = await window.api.ui.showContextMenu({
-        position,
-        items,
-      });
-      if (!action) return;
-      if (action === '__undoAiTransform') {
-        undoAiTransform();
-        return;
-      }
-      await runAiTransform(action as AiAction);
-    },
-    [aiBusy, activeId, aiUndoSnapshot, locale, runAiTransform, undoAiTransform],
-  );
+        action('dialectKansai'),
+        action('dialectInaka'),
+        action('makeQuiz'),
+      ],
+    });
+  };
 
   const handleAiChatResizeStart = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
@@ -3463,9 +3459,8 @@ export default function App() {
             onCloseMany={(ids) => void closeTabs(ids)}
             onDeleteNote={(id) => void handleDeleteNote(id)}
             onReorder={(nextIds) => setOpenTabIds(nextIds)}
-            onSummarizeClick={(position) =>
-              void openAiTransformMenu(position)
-            }
+            onSummarizeClick={toggleAiTransformMenu}
+            summarizeMenuOpen={aiMenu !== null}
             onToggleAiChat={() => setAiChatOpen((v) => !v)}
             summarizeDisabled={!activeId}
             summarizeBusy={aiBusy}
@@ -3679,6 +3674,7 @@ export default function App() {
               key={activeId ?? '__no-note__'}
               onClose={() => setAiChatOpen(false)}
               settings={settings}
+              onSettingChange={handleSettingChange}
               noteTitle={activeNoteMeta?.title ?? ''}
               noteBody={body}
               activeId={activeId}
@@ -3725,6 +3721,7 @@ export default function App() {
         </main>
       </div>
       </div>{/* app__content */}
+      {aiMenu && <ContextMenu {...aiMenu} large onClose={closeAiMenu} />}
       <footer className="app__footer" role="contentinfo">
         {importProgress ? (
           /* ── ファイル/ディレクトリインポート中 ── */

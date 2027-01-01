@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { app, BrowserWindow, dialog, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
 
 const profile = process.argv[2];
 assert.ok(profile, 'Use npm run test:e2e to allocate an isolated profile');
@@ -75,6 +75,9 @@ async function run() {
     await click(main, 'button[aria-label="New note"], button[aria-label="新規ノート"]');
     await click(main, '.view-toggle button[title="Source"], .view-toggle button[title="ソース"]');
     await visible(main, '.cm-content[contenteditable="true"]');
+    // ツールバーの文字はドラッグで選択できない
+    assert.equal(await api(() => [...document.querySelectorAll('.md-toolbar, .md-toolbar *')]
+      .every((element) => getComputedStyle(element).userSelect === 'none')), true);
     noteId = (await api(() => window.api.notes.list()))[0].id;
     await api(() => document.querySelector('.cm-content').focus());
     await main.webContents.insertText('# Smoke title\n\n- [ ] smoke-task\n\nSmoke unique content');
@@ -82,6 +85,17 @@ async function run() {
       (await window.api.notes.readBody(id)).includes('Smoke unique content'), noteId));
     assert.match(readFileSync(join(app.getPath('userData'), 'notes', `${noteId}.md`), 'utf8'),
       /- \[ \] smoke-task/);
+    const source = () => api(() => document.querySelector('.cm-content').textContent);
+    const original = await source();
+    for (const [label, mark] of [['太字', '**太字**'], ['斜体', '*斜体*'], ['取り消し線', '~~取り消し線~~'], ['インラインコード', '`code`']]) {
+      const button = `.md-toolbar button[title^="${label}"]`;
+      await click(main, button);
+      await until(`${label} added`, async () => (await source()).endsWith(mark));
+      await click(main, button);
+      await until(`${label} removed`, async () => !(await source()).endsWith(mark));
+      await api(() => document.execCommand('delete'));
+      await until('placeholder deleted', async () => (await source()) === original);
+    }
     await click(main, '.view-toggle button[title="View"], .view-toggle button[title="ビュー"]');
     await visible(main, '.markdown-view__heading-1');
     await click(main, '.markdown-view__task');
@@ -302,6 +316,282 @@ async function run() {
     } finally {
       server.close();
       server.closeAllConnections();
+      await once(server, 'close');
+    }
+  });
+
+  await step('AI チャット画面の送信・編集・再生成・停止・添付・モード切替', async () => {
+    const requests = [];
+    const server = createServer(async (request, response) => {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const input = JSON.parse(body);
+      requests.push(input);
+      const question = JSON.stringify(input.messages.at(-1).content);
+      const send = (content) =>
+        response.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`);
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (question.includes('slow question')) {
+        send('Partial reply'); // 停止されるまで閉じない
+        return;
+      }
+      send(question.includes('append please')
+        ? 'Added.\n[[INKNEL_ACTION]]\ntype: append_to_current_note\n[[BODY]]\nAppended by chat\n[[/BODY]]\n[[/INKNEL_ACTION]]'
+        : `Reply ${requests.length}\n\n\`\`\`js\nconst a = '<b>';\n\`\`\`\n${'\nlong line\n'.repeat(40)}`);
+      response.end('data: [DONE]\n\n');
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const type = async (selector, text) => {
+      await api((selector) => {
+        const input = document.querySelector(selector);
+        input.focus();
+        input.select();
+      }, selector);
+      await main.webContents.insertText(text);
+    };
+    const press = (keyCode) => {
+      main.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+      if (keyCode === 'Enter') main.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
+      main.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+    };
+    const texts = (selector) => api((selector) =>
+      [...document.querySelectorAll(selector)].map((element) => element.textContent.trim()), selector);
+    const user = '.ai-chat__message--user';
+    const reply = '.ai-chat__message--assistant';
+    const action = (en, ja) => `.ai-chat__message-block button[aria-label="${en}"], .ai-chat__message-block button[aria-label="${ja}"]`;
+    const idle = () => until('chat idle', () => api(() => !document.querySelector('.ai-chat__send--stop')));
+    try {
+      await api(async (endpoint) => {
+        await window.api.settings.set('ai.providerSettings', JSON.stringify({
+          general: { endpoint, token: 'smoke-token', model: 'smoke-model', basePrompt: '' },
+          chatgpt: { endpoint, token: 'chatgpt-token', model: '', basePrompt: '' },
+        }));
+        await window.api.settings.set('ai.provider', 'general');
+      }, `http://127.0.0.1:${server.address().port}/v1/chat/completions`);
+      {
+        // 「ノートを整形」メニュー: 大きめの文字で画面内に収まり、キーとボタンで閉じられる
+        const menu = '.ctx-menu--large';
+        const button = 'button[aria-label="要約"]';
+        const closed = () => until('transform menu closed', () => api((menu) => !document.querySelector(menu), menu));
+        await click(main, button);
+        await visible(main, menu);
+        const state = await api((menu) => {
+          const element = document.querySelector(menu);
+          const rect = element.getBoundingClientRect();
+          return {
+            items: element.querySelectorAll('button:not(:disabled)').length,
+            size: getComputedStyle(element.querySelector('button')).fontSize,
+            fits: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+          };
+        }, menu);
+        assert.deepEqual(state, { items: 10, size: '14px', fits: true });
+        for (const keyCode of ['Down', 'Down']) main.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+        await until('second item focused', () => api((menu) =>
+          document.activeElement === document.querySelectorAll(`${menu} button:not(:disabled)`)[1], menu));
+        main.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+        await closed();
+        const pressButton = () => api((button) => {
+          const element = document.querySelector(button);
+          element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+          element.click();
+        }, button);
+        await pressButton();
+        await visible(main, menu);
+        await pressButton();
+        await closed();
+      }
+      await click(main, 'button[aria-label="AIチャット"]');
+      await visible(main, '.ai-chat__empty-title');
+      await until('model name', async () => (await texts('.ai-chat__model'))[0] === 'smoke-model');
+      const modes = await texts('.ai-chat__mode-btn');
+      assert.ok([['チャット', 'ノート編集'], ['Chat', 'Edit note']].some((expected) =>
+        expected.every((label, index) => label === modes[index])), modes.join());
+
+      // 入力欄は書いた分だけ伸びる
+      const height = () => api(() => document.querySelector('.ai-chat__input').offsetHeight);
+      const oneLine = await height();
+      await type('.ai-chat__input', 'first\nsecond\nthird');
+      assert.ok(await height() > oneLine);
+
+      // マイクは 1 回目で開始、2 回目で停止。実際の音声入力は始めない
+      if (process.platform === 'darwin') {
+        let started = 0;
+        ipcMain.removeHandler('shell:start-dictation');
+        ipcMain.handle('shell:start-dictation', () => { started += 1; });
+        const listening = (expected) => until(`dictation ${expected}`, () => api((expected) =>
+          document.querySelector('.ai-chat__mic').getAttribute('aria-pressed') === String(expected), expected));
+        await click(main, '.ai-chat__mic');
+        await listening(true);
+        await delay(700); // 押し続けなくても続く
+        await listening(true);
+        await click(main, '.ai-chat__mic');
+        await listening(false);
+        await until('input blurred to stop dictation', () => api(() => document.activeElement === document.body));
+        await until('input focused again', () => api(() => document.activeElement?.className === 'ai-chat__input'));
+        assert.equal(started, 1);
+        // 入力欄を離れると、停止の表示に戻る
+        await click(main, '.ai-chat__mic');
+        await listening(true);
+        // ウィンドウが前面にないと blur() ではイベントが起きないため、直接送る
+        await api(() => { document.activeElement.dispatchEvent(new FocusEvent('blur')); });
+        await listening(false);
+        assert.equal(started, 2);
+      }
+
+      await type('.ai-chat__input', 'first question');
+      press('Enter');
+      await until('first reply', async () => (await texts(reply))[0]?.startsWith('Reply 1'));
+      await idle();
+      assert.deepEqual(await texts(user), ['first question']);
+      assert.equal(await api(() => document.querySelector('.ai-chat__input').value), '');
+      assert.equal((await texts('.ai-chat__code code'))[0], "const a = '<b>';");
+
+      // 読み返している間だけ「最新へ」を出す
+      await api(() => { document.querySelector('.ai-chat__messages').scrollTop = 0; });
+      await click(main, '.ai-chat__scroll-down');
+      await until('scrolled to latest', () => api(() => {
+        const list = document.querySelector('.ai-chat__messages');
+        return !document.querySelector('.ai-chat__scroll-down')
+          && list.scrollHeight - list.scrollTop - list.clientHeight < 2;
+      }));
+
+      // 再生成と編集は、最後のやり取りを置き換える
+      await click(main, action('Regenerate response', '応答を再生成'));
+      await until('regenerated reply', async () => (await texts(reply))[0]?.startsWith('Reply 2'));
+      await idle();
+      await click(main, action('Edit message', 'メッセージを編集'));
+      await type('.ai-chat__edit-input', 'edited question');
+      press('Enter');
+      await until('reply to edit', async () => (await texts(reply))[0]?.startsWith('Reply 3'));
+      await idle();
+      assert.deepEqual(await texts(user), ['edited question']);
+      assert.equal((await texts(reply)).length, 1);
+      const sent = requests.at(-1).messages.filter(({ role }) => role !== 'system');
+      assert.deepEqual(sent.map(({ role }) => role), ['user']);
+      assert.ok(JSON.stringify(sent).includes('edited question'));
+
+      // 停止しても、途中までの応答は残る
+      await type('.ai-chat__input', 'slow question');
+      await click(main, '.ai-chat__send');
+      await until('partial reply', async () => (await texts(reply))[1] === 'Partial reply');
+      await click(main, '.ai-chat__send--stop');
+      await idle();
+      assert.equal((await texts(reply))[1], 'Partial reply');
+
+      // 貼り付けたファイルを添付する
+      await api(() => {
+        const data = new DataTransfer();
+        data.items.add(new File(['pasted text'], 'pasted.txt', { type: 'text/plain' }));
+        document.querySelector('.ai-chat__input').dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await until('attachment', async () => (await texts('.ai-chat__attachment-name'))[0] === 'pasted.txt');
+      await until('the latest reply stays visible when the composer grows', () => api(() => {
+        const list = document.querySelector('.ai-chat__messages');
+        return list.scrollHeight - list.scrollTop - list.clientHeight < 2;
+      }));
+      await click(main, '.ai-chat__attachment-remove');
+
+      // 添付は送ると入力欄から消え、続きの質問と再生成でも AI に渡る
+      await api(() => {
+        const data = new DataTransfer();
+        data.items.add(new File(['attached fact'], 'fact.txt', { type: 'text/plain' }));
+        document.querySelector('.ai-chat__input').dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await visible(main, '.ai-chat__attachment');
+      const hasFact = () => JSON.stringify(requests.at(-1).messages).includes('attached fact');
+      const nextRequest = async (send) => {
+        const count = requests.length;
+        await send();
+        await until('next request', () => requests.length === count + 1);
+        await idle();
+      };
+      await nextRequest(() => click(main, '.ai-chat__send')); // 添付だけでも送れる
+      assert.deepEqual(await texts('.ai-chat__attachment'), []);
+      assert.equal(await api(() => document.querySelector('.ai-chat__send').disabled), true);
+      assert.ok(hasFact());
+      await nextRequest(() => click(main, action('Regenerate response', '応答を再生成')));
+      assert.ok(hasFact());
+      await type('.ai-chat__input', 'follow-up');
+      await nextRequest(() => press('Enter'));
+      assert.ok(hasFact());
+
+      // モデル名を押すと、設定済みの AI とそのモデルを選べる
+      await click(main, '.ai-chat__model');
+      await visible(main, '.ai-model-menu');
+      const menuFits = () => api(() => {
+        const menu = document.querySelector('.ai-model-menu').getBoundingClientRect();
+        const panel = document.querySelector('.ai-chat').getBoundingClientRect();
+        return menu.top >= panel.top && menu.left >= panel.left && menu.right <= panel.right;
+      });
+      assert.equal(await menuFits(), true);
+      assert.equal((await texts('.ai-model-menu__provider')).length, 2); // 未設定の AI は出さない
+      assert.equal((await texts('.ai-model-menu__model')).length, 1);
+      press('Escape');
+      await until('menu closed', () => api(() => !document.querySelector('.ai-model-menu')));
+      await click(main, '.ai-chat__model');
+      await click(main, '.ai-model-menu__provider:last-child');
+      await until('ChatGPT models', async () => (await texts('.ai-model-menu__model')).length > 5);
+      const [choice] = await texts('.ai-model-menu__model:nth-child(3)');
+      await click(main, '.ai-model-menu__model:nth-child(3)');
+      const picked = await until('picked model', async () => {
+        // AI の切り替え直後は、設定の再読み込みで選ぶ前のモデル名が一瞬表示される
+        const [name] = await texts('.ai-chat__model');
+        return choice.startsWith(name) && !(await texts('.ai-model-menu')).length && name;
+      });
+      assert.equal(await api(() => document.activeElement?.className), 'ai-chat__input');
+
+      // 下書きが長く添付もある低いウィンドウでも、メニューが切れない
+      const [width, height0] = main.getSize();
+      main.setSize(760, 500);
+      await until('window resized', () => api(() => innerHeight <= 500));
+      await type('.ai-chat__input', 'draft\n'.repeat(20));
+      await api(() => {
+        const data = new DataTransfer();
+        data.items.add(new File(['x'], 'tall.txt', { type: 'text/plain' }));
+        document.querySelector('.ai-chat__input').dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await visible(main, '.ai-chat__attachment');
+      await click(main, '.ai-chat__model');
+      await visible(main, '.ai-model-menu');
+      assert.equal(await menuFits(), true);
+      await click(main, '.ai-model-menu__model[aria-checked="true"]');
+      await click(main, '.ai-chat__attachment-remove');
+      main.setSize(width, height0);
+
+      await type('.ai-chat__input', 'with another model');
+      await nextRequest(() => press('Enter'));
+      assert.equal(requests.at(-1).model, picked);
+      const stored = await api(async () => window.api.settings.getAll());
+      const providers = JSON.parse(stored['ai.providerSettings']);
+      assert.equal(stored['ai.provider'], 'chatgpt');
+      assert.equal(providers.chatgpt.model, picked);
+      assert.equal(providers.chatgpt.token, 'chatgpt-token');
+      assert.equal(providers.general.token, 'smoke-token');
+      await click(main, '.ai-chat__model');
+      await click(main, '.ai-model-menu__provider:first-child');
+      await until('back to general', async () => (await texts('.ai-chat__model'))[0] === 'smoke-model');
+      await click(main, '.ai-model-menu__model');
+
+      // ノートを操作した応答は再生成も編集もできず、「戻す」で取り消せる
+      await click(main, '.ai-chat__mode-btn:last-child');
+      await type('.ai-chat__input', 'append please');
+      press('Enter');
+      await visible(main, '.ai-chat__undo-btn');
+      await idle();
+      assert.equal(await api((selector) => !!document.querySelector(selector),
+        action('Regenerate response', '応答を再生成')), false);
+      assert.equal(await api((selector) => !!document.querySelector(selector),
+        action('Edit message', 'メッセージを編集')), false);
+      await click(main, '.ai-chat__undo-btn');
+      await visible(main, '.ai-chat__undo-note');
+      await click(main, '.ai-chat__close');
+    } finally {
+      server.closeAllConnections();
+      server.close();
       await once(server, 'close');
     }
   });

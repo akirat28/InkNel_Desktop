@@ -24,6 +24,7 @@ interface Props {
   onToggleAiChat: () => void;
   summarizeDisabled: boolean;
   summarizeBusy: boolean;
+  summarizeMenuOpen: boolean;
   aiChatOpen: boolean;
   aiEnabled: boolean;
   /**
@@ -68,6 +69,7 @@ export default function TabBar({
   onToggleAiChat,
   summarizeDisabled,
   summarizeBusy,
+  summarizeMenuOpen,
   aiChatOpen,
   aiEnabled,
   pinnedTabIds,
@@ -210,7 +212,7 @@ export default function TabBar({
     const rect = e.currentTarget.getBoundingClientRect();
     onSummarizeClick({
       x: Math.round(rect.left),
-      y: Math.round(rect.bottom),
+      y: Math.round(rect.bottom) + 4,
     });
   };
 
@@ -413,6 +415,8 @@ export default function TabBar({
               disabled={summarizeDisabled || summarizeBusy}
               title="AIでノートを整形・要約"
               aria-label="要約"
+              aria-haspopup="menu"
+              aria-expanded={summarizeMenuOpen}
               aria-busy={summarizeBusy}
             >
               {summarizeBusy ? <SpinnerIcon /> : <SummarizeIcon />}

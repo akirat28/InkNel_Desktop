@@ -146,16 +146,11 @@ export function ChatGptAccount({ status }: { status: ChatGptStatus }) {
   );
 }
 
-/** ログイン中のアカウントで使えるモデルの選択 */
-export function ChatGptModelSelect({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (model: string) => void;
-}) {
-  const t = useT();
-  const s = t.settings.ai.account;
+/** ログイン中のアカウントで使えるモデル。取得が終わるまで `models` は null */
+export function useChatGptModels(): {
+  models: Array<{ slug: string; name: string }> | null;
+  failure: string | null;
+} {
   const [models, setModels] = useState<Array<{ slug: string; name: string }> | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
@@ -168,6 +163,20 @@ export function ChatGptModelSelect({
       alive = false;
     };
   }, []);
+  return { models, failure };
+}
+
+/** ログイン中のアカウントで使えるモデルの選択 */
+export function ChatGptModelSelect({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (model: string) => void;
+}) {
+  const t = useT();
+  const s = t.settings.ai.account;
+  const { models, failure } = useChatGptModels();
 
   return (
     <>

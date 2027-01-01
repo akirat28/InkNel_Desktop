@@ -23,6 +23,7 @@ import {
   type SidebarItemVisibility,
   THEMES,
   themeAttributes,
+  availableAiProviders,
   usesChatGptAccount,
   type Theme,
 } from '../settings';
@@ -314,6 +315,7 @@ function AiPanel({ settings, onChange }: PanelProps) {
   /** ChatGPT を、API キーではなくアカウントで使う設定か */
   const useAccount = usesChatGptAccount(settings);
   const accountReady = isChatGptReady(chatgpt);
+  const readyProviders = availableAiProviders(settings, accountReady);
 
   /** 現在編集中プロバイダの設定を更新 */
   const patch = (changes: Partial<AiProviderSettings>) => {
@@ -326,25 +328,6 @@ function AiPanel({ settings, onChange }: PanelProps) {
     patch({ [field]: value });
 
   const tokenIsSet = current.token.trim().length > 0;
-
-  // 旧 Gemini 設定の OpenAI 互換 URL をネイティブ API の既定に戻す。
-  useEffect(() => {
-    if (settings.aiProvider !== 'gemini') return;
-    const g = settings.aiProviderSettings.gemini;
-    const endpointStale =
-      g.endpoint.includes('/openai/chat/completions') ||
-      g.endpoint.includes('/v1/chat/completions');
-    if (!endpointStale) return;
-    onChange('aiProviderSettings', {
-      ...settings.aiProviderSettings,
-      gemini: {
-        ...g,
-        endpoint: '',
-      },
-    });
-    // 一度だけ実行すればよいので、依存は意図的に空に近い形にせず、
-    // settings の変化に合わせて再評価する（既に修正済みなら何もしない）
-  }, [settings.aiProvider, settings.aiProviderSettings, onChange]);
 
   return (
     <div className="prefs__section">
@@ -480,10 +463,7 @@ function AiPanel({ settings, onChange }: PanelProps) {
         >
           {AI_PROVIDER_OPTIONS.map((o) => {
             const isActive = settings.aiProvider === o.value;
-            const hasToken =
-              o.value === 'chatgpt' && settings.aiProviderSettings.chatgpt.useAccount
-                ? accountReady
-                : settings.aiProviderSettings[o.value]?.token.trim().length > 0;
+            const hasToken = readyProviders.includes(o);
             return (
               <button
                 key={o.value}

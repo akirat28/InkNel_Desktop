@@ -37,6 +37,8 @@ interface Props {
   x: number;
   y: number;
   items: ContextMenuItem[];
+  /** ボタンから開くメニュー。文字を大きくし、矢印キーでも選べるようにする */
+  large?: boolean;
   onClose: () => void;
 }
 
@@ -84,7 +86,7 @@ function clampWithFlip(
  * 自動的にメニュー全体が viewport 内に収まる位置に調整する (OS ネイティブメニュー
  * のように本物の OS ウィンドウ外には出られないが、画面内では切れずに全部見える)。
  */
-export default function ContextMenu({ x, y, items, onClose }: Props) {
+export default function ContextMenu({ x, y, items, large = false, onClose }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({
     left: x,
@@ -147,12 +149,40 @@ export default function ContextMenu({ x, y, items, onClose }: Props) {
     setSubmenuPos({ left, top });
   }, [submenuOpen]);
 
+  // 開いている間はメニューにフォーカスを移し、閉じたら元の場所へ戻す
+  useEffect(() => {
+    if (!large) return;
+    const previous = document.activeElement as HTMLElement | null;
+    menuRef.current?.focus();
+    return () => {
+      const { activeElement } = document;
+      if (!activeElement || activeElement === document.body || activeElement.closest('.ctx-menu')) {
+        previous?.focus();
+      }
+    };
+  }, [large]);
+
+  const handleArrowKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const buttons = [
+      ...e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+    ];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = index < 0 && step < 0 ? buttons.length - 1 : index + step;
+    buttons[(next + buttons.length) % buttons.length]?.focus();
+  };
+
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {
       if (
         menuRef.current &&
         !menuRef.current.contains(e.target as Node) &&
-        !(e.target as HTMLElement).closest('.ctx-menu--submenu')
+        !(e.target as HTMLElement).closest(
+          // メニューを開いたボタンは、押した側で閉じる
+          '.ctx-menu--submenu, [aria-haspopup="menu"][aria-expanded="true"]',
+        )
       ) {
         onClose();
       }
@@ -173,7 +203,9 @@ export default function ContextMenu({ x, y, items, onClose }: Props) {
     <>
       <div
         ref={menuRef}
-        className="ctx-menu"
+        className={`ctx-menu${large ? ' ctx-menu--large' : ''}`}
+        tabIndex={-1}
+        onKeyDown={large ? handleArrowKeys : undefined}
         // 親メニューは初回マウント時にサイズ測定で再配置するが、レンダリング前は
         // visibility:hidden で位置のチラつきを避ける
         style={{
