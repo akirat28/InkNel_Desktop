@@ -2949,8 +2949,11 @@ body.is-selection-contained .is-selection-root {
 .ai-chat {
   position: relative;
   width: 320px;
-  min-width: 280px;
-  max-width: 72vw;
+  /* ウィンドウを狭めた時は、保存した幅のままはみ出さず、ノートに 360px を残して縮む。
+   * 8px は .app__splitter の幅。vw を使うとリサイズのたびに width の transition が
+   * 動いて遅れるため、% で指定する */
+  min-width: min(280px, 100% - 8px);
+  max-width: max(min(280px, 100% - 8px), 100% - 8px - 360px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -2971,12 +2974,20 @@ body.is-selection-contained .is-selection-root {
   border-left-color: transparent;
 }
 
-/* 内側コンテナは実幅を保持し、collapsed 中もコンテンツが再フローしない */
+/* 内側コンテナは開閉の間だけ実幅を保持し、コンテンツが再フローしないようにする。
+ * 開き終わった後 (0.2s 後) は、縮んだパネルの幅に合わせる */
 .ai-chat__inner {
+  max-width: 100%;
+  transition: max-width 0s 0.2s;
   height: 100%;
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.ai-chat.is-collapsed .ai-chat__inner {
+  max-width: 720px;
+  transition: none;
 }
 
 .ai-chat__header {

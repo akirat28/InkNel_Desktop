@@ -17,6 +17,7 @@ import { purgeOldTombstones } from './storage/notesFiles';
 import { ATTACHMENT_FILENAME_PATTERN } from './storage/attachmentsFiles';
 import { registerIpc } from './ipc';
 import { startDropboxSync } from './sync/dropbox';
+import { limitLiveResize } from './liveResize';
 import { startMcp } from './mcp/bridge';
 import { fetchUpdate, startUpdateCheck, visibleUpdate } from './updateCheck';
 import {
@@ -72,6 +73,16 @@ function attachBlockDevToolsShortcut(win: BrowserWindow): void {
       event.preventDefault();
     }
   });
+}
+
+/** 端をドラッグしてサイズを変える時に、ウィンドウと中身をカーソルへ追従させる */
+function smoothLiveResize(win: BrowserWindow): void {
+  if (process.platform !== 'darwin') return;
+  limitLiveResize(
+    win,
+    () => 1000 / (screen.getDisplayMatching(win.getBounds()).displayFrequency || 60),
+    () => screen.getCursorScreenPoint(),
+  );
 }
 
 /**
@@ -588,6 +599,7 @@ function openPreferencesWindow(): void {
   });
   attachBlockDevToolsShortcut(preferencesWindow);
   hardenWindowNavigation(preferencesWindow);
+  smoothLiveResize(preferencesWindow);
   // renderer が描画可能になったタイミングで表示
   preferencesWindow.once('ready-to-show', () => {
     if (preferencesWindow && !preferencesWindow.isDestroyed()) {
@@ -697,6 +709,7 @@ function openPdfWindow(filename: string, title: string): void {
   pdfWindows.set(filename, win);
   attachBlockDevToolsShortcut(win);
   hardenWindowNavigation(win);
+  smoothLiveResize(win);
   win.once('ready-to-show', () => win.show());
 
   // 利用者が動かした時だけ位置を覚える
@@ -753,6 +766,7 @@ function createWindow(): void {
   });
   attachBlockDevToolsShortcut(mainWindow);
   hardenWindowNavigation(mainWindow);
+  smoothLiveResize(mainWindow);
   // ready-to-show で初期表示。maximize は show 前に呼んでも反映されるが、
   // show() の中で表示するほうがチラつきがない。
   mainWindow.once('ready-to-show', () => {

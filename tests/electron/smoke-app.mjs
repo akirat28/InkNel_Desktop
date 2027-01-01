@@ -408,6 +408,36 @@ async function run() {
       assert.ok([['チャット', 'ノート編集'], ['Chat', 'Edit note']].some((expected) =>
         expected.every((label, index) => label === modes[index])), modes.join());
 
+      // 幅を広げて保存したチャットも、狭いウィンドウでは縮んで収まり、広げると元の幅に戻る
+      {
+        const original = main.getSize();
+        await api(() => window.api.settings.set('ui.aiChatWidth', '720'));
+        const layout = () => api(() => {
+          const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+          return {
+            inner: innerWidth,
+            chat: Math.round(box('.ai-chat').width),
+            right: Math.max(box('.ai-chat').right, box('.ai-chat__inner').right, box('.ai-chat__send').right),
+            note: box('.app__note-pane').width,
+          };
+        });
+        const settled = (width, check) => until(`chat layout at ${width}`, async () => {
+          const state = await layout();
+          return state.inner === width && state.right <= width && check(state);
+        });
+        main.setSize(1600, 700);
+        await settled(1600, ({ chat }) => chat === 720);
+        main.setSize(1100, 700);
+        await settled(1100, ({ chat, note }) => chat < 720 && note >= 359);
+        main.setSize(640, 700);
+        await settled(640, () => true);
+        main.setSize(1600, 700);
+        await settled(1600, ({ chat }) => chat === 720);
+        await api(() => window.api.settings.set('ui.aiChatWidth', '360'));
+        main.setSize(...original);
+        await settled(original[0], ({ chat }) => chat <= 360);
+      }
+
       // 入力欄は書いた分だけ伸びる
       const height = () => api(() => document.querySelector('.ai-chat__input').offsetHeight);
       const oneLine = await height();
