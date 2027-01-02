@@ -168,7 +168,7 @@ sed -i '' 's/0\.1\.13/0.1.14/g' web-site/index.html
 Windows ビルドで `better-sqlite3` が win32-x64 にリビルドされているので、Mac arm64 用に戻す:
 
 ```sh
-npx electron-rebuild -f -w better-sqlite3
+node scripts/rebuild-native.cjs
 ```
 
 これで `npm run dev` が再び動く。
@@ -208,7 +208,7 @@ sed -i '' 's/0\.1\.OLD/0.1.NEW/g' web-site/index.html
 # version.json を手動で書き換え
 
 # 9
-npx electron-rebuild -f -w better-sqlite3
+node scripts/rebuild-native.cjs
 ```
 
 ---

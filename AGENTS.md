@@ -97,10 +97,10 @@ npm test
 PATH=/Users/akira/.asdf/installs/nodejs/22.23.1/bin:$PATH npm test
 ```
 
-`npm test` は一時的に `better-sqlite3` をホスト Node.js 向けにリビルドし、終了時に Electron 向けへ戻します。途中で失敗して復元されなかった場合は、Node.js 22 で次を実行します。
+`npm test` は一時的に `better-sqlite3` をホスト Node.js 向けにリビルドし、終了時に Electron 向けへ戻します。途中で失敗して復元されなかった場合は、次を実行します (Node.js 26 でも動きます)。
 
 ```bash
-PATH=/Users/akira/.asdf/installs/nodejs/22.23.1/bin:$PATH npx electron-rebuild -f -w better-sqlite3
+node scripts/rebuild-native.cjs
 ```
 
 ## 検証方針

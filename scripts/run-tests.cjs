@@ -9,7 +9,7 @@
  * この手順で解決:
  *   1. `npm rebuild better-sqlite3`  → ホスト Node 向けにリビルド
  *   2. `vitest run`                  → テスト実行
- *   3. `electron-rebuild ...`        → Electron 向けに戻す（dev/build 用）
+ *   3. `rebuild-native.cjs`          → Electron 向けに戻す（dev/build 用）
  *
  * テストの成否によらず 3. は必ず実行する。最終的な終了コードは 2. のもの。
  */
@@ -35,15 +35,10 @@ console.log('[test] Vitest を実行...');
 const testExit = run('npx', ['vitest', 'run']);
 
 console.log('[test] better-sqlite3 を Electron 向けに戻す...');
-const rebuild2 = run('npx', [
-  'electron-rebuild',
-  '-f',
-  '-w',
-  'better-sqlite3',
-]);
+const rebuild2 = run(process.execPath, [require.resolve('./rebuild-native.cjs')]);
 if (rebuild2 !== 0) {
   console.warn(
-    '[test] Electron 向けリビルドに失敗。`npm install` で復元してください。',
+    '[test] Electron 向けリビルドに失敗。`node scripts/rebuild-native.cjs` で復元してください。',
   );
 }
 

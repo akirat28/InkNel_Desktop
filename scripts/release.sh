@@ -77,9 +77,24 @@ cleanup() {
   local exit_code=$?
   echo ""
   echo "▶ better-sqlite3 を macOS Electron 向けに復旧中..."
-  npx electron-rebuild -f -w better-sqlite3 || true
+  # ビルドの成功だけでなく、Electron で実際に使えることまで確かめる
+  local restored=true
+  node scripts/rebuild-native.cjs \
+    && ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron -e \
+      'new (require("better-sqlite3"))(":memory:").prepare("select 1").get()' \
+    || restored=false
   if [[ $exit_code -ne 0 ]]; then
     echo "❌ リリース処理中にエラーが発生しました (exit=$exit_code)" >&2
+  fi
+  if [[ $restored == true ]]; then
+    echo "✓ 復旧完了"
+  else
+    echo "❌ better-sqlite3 を復旧できませんでした。このままでは npm run dev が動きません。" >&2
+    echo "   node scripts/rebuild-native.cjs を実行してください。" >&2
+    if [[ $exit_code -eq 0 ]]; then
+      echo "   リリース $TAG の公開は完了しています。やり直す必要はありません。" >&2
+      exit_code=1
+    fi
   fi
   exit $exit_code
 }
