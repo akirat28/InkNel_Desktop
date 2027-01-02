@@ -226,7 +226,7 @@ const en: Locale = {
       'The rewrite was cancelled because the AI has not seen the text of this secret note.',
     waitingResponse: 'Waiting for response…',
     emptyState: 'You can talk to AI about this note.',
-    tokenNotSet: 'Set an API token or sign in to ChatGPT in Settings → AI.',
+    tokenNotSet: 'Set an API token or sign in to ChatGPT in Settings → AI Chat.',
     usingChatGptPlan: 'Using ChatGPT plan',
     notLoaded:
       'AI connector is not loaded. Please restart the app and try again.',
@@ -264,7 +264,7 @@ const en: Locale = {
     title: 'Settings',
     categories: {
       general: 'General',
-      ai: 'AI',
+      ai: 'AI Chat',
       mcp: 'AI apps',
       codeBlock: 'Code Block',
       template: 'Template',
@@ -429,7 +429,7 @@ const en: Locale = {
           side: 'inknel',
           title: 'Everyday use: Review and organize',
           items: [
-            'Your question and the answer become a new note in the AI notes folder (change it in Settings > AI). The date, tags, and links to related notes are added for you.',
+            'Your question and the answer become a new note in the AI notes folder (change it in Settings > AI Chat). The date, tags, and links to related notes are added for you.',
             'You can search and edit saved conversations like any other note.',
             'Tags, links, and specific titles make notes easier for the AI to find. It also uses linked notes (up to two links away), notes that link to them, and notes that share tags.',
           ],
@@ -526,6 +526,9 @@ const en: Locale = {
         'Leave empty to use the provider default URL.',
       modelSection: 'Model',
       model: 'Model in use',
+      modelIsDefault: 'This is the model used by default.',
+      modelInChat:
+        'You can also change it on the chat screen by clicking the model name below the input box. Changes made there also update this setting.',
       modelChatgptDesc: 'Pick a model from the ChatGPT lineup.',
       modelClaudeDesc: 'Choose a Claude model available through the Anthropic API.',
       modelGeminiDesc: 'Choose a model available through the Gemini API.',

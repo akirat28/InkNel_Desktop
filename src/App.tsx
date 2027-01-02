@@ -2794,7 +2794,7 @@ export default function App() {
     async (action: AiAction) => {
       if (!activeId || aiBusy) return;
       if (!isAiConfigured(settings)) {
-        window.alert('設定 > AI でTokenを設定してください。');
+        window.alert('設定 > AI チャット でTokenを設定してください。');
         void window.api.openPreferencesWindow();
         return;
       }

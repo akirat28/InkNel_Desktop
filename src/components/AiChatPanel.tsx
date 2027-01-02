@@ -1272,7 +1272,7 @@ export default function AiChatPanel({
       }}
       // リサイズドラッグ中は width のトランジションを切ってカーソルへ即時追従させる
       // CSS 変数で子要素 (.ai-chat__message / .ai-chat__input) のフォントサイズを
-      // 設定 (設定 > AI > 共通設定) から動的に上書きする。
+      // 設定 (設定 > AI チャット > 共通設定) から動的に上書きする。
       style={
         {
           width: collapsed ? 0 : width,

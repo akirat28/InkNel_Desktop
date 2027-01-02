@@ -226,7 +226,7 @@ const ja: Locale = {
       'シークレットノートの本文は AI に渡していないため、書き換えを取り消しました。',
     waitingResponse: '応答を待っています...',
     emptyState: 'ノートについてAIに相談できます。',
-    tokenNotSet: '設定 > AI でTokenを設定するか、ChatGPT にログインしてください。',
+    tokenNotSet: '設定 > AI チャット でTokenを設定するか、ChatGPT にログインしてください。',
     usingChatGptPlan: 'ChatGPT プランを使用中',
     notLoaded:
       'AI接続が読み込まれていません。アプリを再起動してから再度お試しください。',
@@ -264,7 +264,7 @@ const ja: Locale = {
     title: '設定',
     categories: {
       general: '基本',
-      ai: 'AI',
+      ai: 'AI チャット',
       mcp: 'AI 連携',
       codeBlock: 'コードブロック',
       template: 'テンプレート',
@@ -432,7 +432,7 @@ const ja: Locale = {
           side: 'inknel',
           title: '使い方: 記録を見る、ノートを整える',
           items: [
-            '質問と回答は、新しいノートとして「AIノート」フォルダ (設定 > AI で変更可) に入ります。記録日時、タグ、関連ノートへの連携は自動で付きます。',
+            '質問と回答は、新しいノートとして「AIノート」フォルダ (設定 > AI チャット で変更可) に入ります。記録日時、タグ、関連ノートへの連携は自動で付きます。',
             '記録は普通のノートと同じように、検索や編集ができます。',
             'ノートにタグや連携を付け、題名に具体的な言葉を入れておくと、AI が見つけやすくなります。連携先 (2 つ先まで)、連携元、共通のタグを持つノートも参考にされます。',
           ],
@@ -529,6 +529,9 @@ const ja: Locale = {
         '空欄の場合はプロバイダ既定の URL を使います。',
       modelSection: 'モデル',
       model: '使用するモデル',
+      modelIsDefault: 'デフォルトで使用するモデルです。',
+      modelInChat:
+        'チャット画面でも、入力欄の下のモデル名を押すと変更できます。チャット画面での変更は、この設定にも反映されます。',
       modelChatgptDesc: 'ChatGPT 用のモデルから選択します。',
       modelClaudeDesc: 'Anthropic API の Claude モデルから選択します。',
       modelGeminiDesc: 'Gemini API のモデルから選択します。',

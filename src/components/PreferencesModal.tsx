@@ -720,6 +720,10 @@ function AiPanel({ settings, onChange }: PanelProps) {
             />
           )}
           <p className="ai-panel__row-desc">
+            {/* 一覧のない「一般的な AI」は、チャット画面では別のモデルを選べない */}
+            {t.settings.ai.modelIsDefault} {modelOptions && t.settings.ai.modelInChat}
+          </p>
+          <p className="ai-panel__row-desc">
             {isChatGpt
               ? t.settings.ai.modelChatgptDesc
               : isGemini

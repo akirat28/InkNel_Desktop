@@ -199,6 +199,9 @@ export function ChatGptModelSelect({
           </option>
         ))}
       </select>
+      <p className="ai-panel__row-desc">
+        {t.settings.ai.modelIsDefault} {t.settings.ai.modelInChat}
+      </p>
       {failure ? (
         <p className="share-methods__error" role="alert">
           {failure}

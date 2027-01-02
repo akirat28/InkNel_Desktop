@@ -431,6 +431,9 @@ export interface Locale {
       endpointDesc: string;
       modelSection: string;
       model: string;
+      /** どのプロバイダでも、モデルの説明の先頭に出す */
+      modelIsDefault: string;
+      modelInChat: string;
       modelChatgptDesc: string;
       modelClaudeDesc: string;
       modelGeminiDesc: string;

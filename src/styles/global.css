@@ -3090,7 +3090,7 @@ body.is-selection-contained .is-selection-root {
 
 .ai-chat__message {
   /* AiChatPanel ルートが --ai-chat-msg-font-size を inline で渡してくる。
-     未指定なら従来の 12px を採用。設定 (設定 > AI > 共通設定) で変更可能。 */
+     未指定なら従来の 12px を採用。設定 (設定 > AI チャット > 共通設定) で変更可能。 */
   font-size: var(--ai-chat-msg-font-size, 12px);
   line-height: 1.7;
   white-space: pre-wrap;
@@ -3947,7 +3947,7 @@ body.is-selection-contained .is-selection-root {
   border: none;
   padding: 0 8px;
   /* AiChatPanel ルートが --ai-chat-input-font-size を inline で渡してくる。
-     未指定なら従来の 12px を採用。設定 (設定 > AI > 共通設定) で変更可能。 */
+     未指定なら従来の 12px を採用。設定 (設定 > AI チャット > 共通設定) で変更可能。 */
   font-size: var(--ai-chat-input-font-size, 12px);
   font-family: inherit;
   line-height: 1.6;

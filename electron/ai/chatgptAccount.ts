@@ -337,10 +337,10 @@ async function currentTokens(force = false): Promise<ChatGptTokens> {
   load();
   const account = activeAccount();
   if (!account || !tokens) {
-    throw new ChatGptError('設定 > AI > ChatGPT で、ChatGPT にログインしてください');
+    throw new ChatGptError('設定 > AI チャット > ChatGPT で、ChatGPT にログインしてください');
   }
   if (!tokens.planAllowed) {
-    throw new ChatGptError('ChatGPT プランの利用が許可されていません。設定 > AI > ChatGPT から許可してください');
+    throw new ChatGptError('ChatGPT プランの利用が許可されていません。設定 > AI チャット > ChatGPT から許可してください');
   }
   if (!force && tokens.expiresAt - Date.now() > REFRESH_MARGIN_MS) return tokens;
   // 更新用のトークンは 1 回しか使えないため、同時に頼まれても 1 度だけ更新する
@@ -356,7 +356,7 @@ async function currentTokens(force = false): Promise<ChatGptTokens> {
         storeTokens(account, null);
         notifyStatus();
       }
-      throw new ChatGptError('ChatGPT のログインが切れました。設定 > AI > ChatGPT でログインし直してください');
+      throw new ChatGptError('ChatGPT のログインが切れました。設定 > AI チャット > ChatGPT でログインし直してください');
     }
   })().finally(() => {
     refreshing = null;
