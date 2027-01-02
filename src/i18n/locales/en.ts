@@ -370,6 +370,7 @@ const en: Locale = {
       update: 'Use this InkNel',
       unregister: 'Disconnect',
       restart: 'Settings changed. Quit and reopen the AI app to apply them.',
+      pluginFailed: 'The ChatGPT plugin could not be changed. Update ChatGPT and try again.',
       others: 'Other AI apps',
       othersDesc: 'For Claude Code, run the command in a terminal. For other apps, paste the configuration.',
       copyClaudeCode: 'Copy for Claude Code',
@@ -417,6 +418,7 @@ const en: Locale = {
           side: 'app',
           title: 'Everyday use: Ask questions',
           items: [
+            'In the ChatGPT desktop app, choose "Codex" in the sidebar and start a new conversation. "Work" conversations may be blocked from connecting to InkNel by ChatGPT restrictions.',
             'Ask as usual. If the app asks for permission to use a tool, review the request and allow it.',
             'To use your notes: "Check my InkNel notes and tell me about ..."',
             'To save: "Save this conversation to InkNel."',
@@ -457,6 +459,7 @@ const en: Locale = {
           items: [
             'Quit the app completely and reopen it.',
             'Ask it directly to check your InkNel notes.',
+            'If ChatGPT reports "EPERM" or a permission error, start a new conversation in "Codex".',
           ],
         },
         {

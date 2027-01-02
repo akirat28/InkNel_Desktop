@@ -374,6 +374,7 @@ export interface Locale {
       update: string;
       unregister: string;
       restart: string;
+      pluginFailed: string;
       others: string;
       othersDesc: string;
       copyClaudeCode: string;

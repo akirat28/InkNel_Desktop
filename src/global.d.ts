@@ -544,6 +544,8 @@ export interface McpStatus {
   config: string;
   /** Claude Code に登録するコマンド */
   claudeCode: string;
+  /** 登録・解除の時に、ChatGPT のプラグインだけ変更できなかった */
+  pluginFailed?: boolean;
 }
 
 export interface McpApi {

@@ -372,6 +372,8 @@ const ja: Locale = {
       update: 'この InkNel に変更',
       unregister: '解除',
       restart: '設定を変更しました。AI アプリをいったん終了し、開き直すと反映されます。',
+      pluginFailed:
+        'ChatGPT のプラグインは変更できませんでした。ChatGPT を更新してから、もう一度お試しください。',
       others: 'そのほかの AI アプリ',
       othersDesc: 'Claude Code はコマンドをターミナルで実行し、ほかのアプリは設定を貼り付けてください。',
       copyClaudeCode: 'Claude Code 用をコピー',
@@ -419,6 +421,7 @@ const ja: Locale = {
           side: 'app',
           title: '使い方: 質問する',
           items: [
+            'ChatGPT のデスクトップアプリでは、サイドバーの「Codex」で新しい会話を始めます。「Work」の会話では、ChatGPT の制限で InkNel に接続できないことがあります。',
             '普段どおり質問します。ツールの使用を確認されたら、内容を見て許可してください。',
             'ノートを使わせたい時: 「InkNel のノートを調べて、〇〇について教えて」',
             '記録したい時: 「この会話を InkNel に記録して」',
@@ -459,6 +462,7 @@ const ja: Locale = {
           items: [
             '完全に終了してから、開き直します。',
             '「InkNel のノートを調べて」とはっきり伝えます。',
+            'ChatGPT で「EPERM」や権限のエラーが出る時は、「Codex」で新しい会話を始めます。',
           ],
         },
         {

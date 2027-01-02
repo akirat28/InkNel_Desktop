@@ -21,6 +21,7 @@ import {
 import { listReadableNotes } from '../db/notes';
 import { getAllSettings, setSetting } from '../db/settings';
 import { createNote, normalizeFolderPath } from '../ipc';
+import { addPlugin, findCli, removePlugin } from './chatgptPlugin';
 import { clientState, setClient, type ClientId, type ServerEntry } from './clients';
 import { MAX_MESSAGE_BYTES, type BridgeRequest, type BridgeResponse, type FindArgs, type ReadArgs, type SaveArgs } from './protocol';
 
@@ -264,6 +265,27 @@ function getStatus(): McpStatus {
   };
 }
 
+async function changeClient(id: ClientId, registered: boolean): Promise<McpStatus> {
+  const paths = clientPaths();
+  const entry = registered ? serverEntry() : null;
+  let pluginFailed = false;
+  const plugin = async (task: () => Promise<void>) => {
+    try {
+      await task();
+    } catch (err) {
+      // Codex の会話はプラグインが無くても使えるので、登録そのものは続ける
+      console.error('[mcp] ChatGPT plugin:', err);
+      pluginFailed = true;
+    }
+  };
+  const cli = id === 'chatgpt' ? findCli(paths.home) : null;
+  if (id === 'chatgpt' && !entry) await plugin(() => removePlugin(paths.home, cli));
+  setClient(id, paths, entry);
+  if (entry && cli) await plugin(() => addPlugin(paths.home, entry, cli));
+  if (entry) setSetting(ENABLED_KEY, 'true');
+  return { ...getStatus(), pluginFailed };
+}
+
 export function startMcp(): void {
   startServer();
   app.on('will-quit', () => server?.close());
@@ -272,10 +294,12 @@ export function startMcp(): void {
     setSetting(ENABLED_KEY, enabled === true ? 'true' : 'false');
     return getStatus();
   });
-  ipcMain.handle('mcp:set-client', (_e, id: ClientId, registered: boolean): McpStatus => {
+  // 登録と解除は同じ設定ファイルを書き換えるので、1 つずつ行う
+  let changing: Promise<unknown> = Promise.resolve();
+  ipcMain.handle('mcp:set-client', (_e, id: ClientId, registered: boolean): Promise<McpStatus> => {
     if (id !== 'chatgpt' && id !== 'claude') throw new Error('対応していない AI アプリです');
-    setClient(id, clientPaths(), registered ? serverEntry() : null);
-    if (registered) setSetting(ENABLED_KEY, 'true');
-    return getStatus();
+    const task = changing.then(() => changeClient(id, registered === true));
+    changing = task.catch(() => {});
+    return task;
   });
 }

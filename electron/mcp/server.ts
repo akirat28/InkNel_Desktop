@@ -56,6 +56,11 @@ function send(request: BridgeRequest): Promise<BridgeResponse> {
 const notRunning = (err: unknown) =>
   ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException).code ?? '');
 
+/** AI アプリの制限 (サンドボックス) で、InkNel への接続そのものを止められた */
+const blocked = (err: unknown) => ['EPERM', 'EACCES'].includes((err as NodeJS.ErrnoException).code ?? '');
+const BLOCKED_MESSAGE =
+  'この会話は AI アプリの制限により、InkNel に接続できません。やり直しても直りません。ChatGPT のデスクトップアプリでは、サイドバーの「Codex」で新しい会話を始めると使えます。この内容を利用者に伝えてください。';
+
 let launching: Promise<void> | null = null;
 
 function launchApp(): Promise<void> {
@@ -98,7 +103,7 @@ async function ask(request: BridgeRequest) {
       return send(request);
     });
   } catch (err) {
-    response = { ok: false, error: err instanceof Error ? err.message : String(err) };
+    response = { ok: false, error: blocked(err) ? BLOCKED_MESSAGE : err instanceof Error ? err.message : String(err) };
   }
   return {
     content: [{ type: 'text' as const, text: response.ok ? response.text : response.error }],

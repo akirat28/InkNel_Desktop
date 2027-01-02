@@ -17,8 +17,10 @@ export default function McpPanel() {
     setFailure(null);
     setNotice(null);
     try {
-      setStatus(await task());
+      const next = await task();
+      setStatus(next);
       setNotice(done);
+      if (next.pluginFailed) setFailure(s.pluginFailed);
     } catch (err) {
       setFailure(ipcErrorMessage(err));
     } finally {
