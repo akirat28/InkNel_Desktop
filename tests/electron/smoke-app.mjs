@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -668,7 +668,7 @@ async function run() {
     });
   });
 
-  await step('MCP ブリッジの無効時の拒否・検索・会話保存・関連ノート紐付け', async () => {
+  await step('MCP ブリッジの無効時の拒否・InkClip の画像保存・検索・会話保存・関連ノート紐付け', async () => {
     const userData = app.getPath('userData');
     const socketPath = process.platform === 'win32'
       ? '\\\\.\\pipe\\inknel-mcp-' + createHash('sha256').update(userData).digest('hex').slice(0, 16)
@@ -685,6 +685,29 @@ async function run() {
 
     const query = { query: 'Smoke unique content' };
     assert.equal((await request('find_knowledge', query)).ok, false);
+
+    // InkClip からの画像は、AI の許可がオフでも受け付ける
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const shot = join(profile, 'shot.png');
+    writeFileSync(shot, png);
+    await api(() => { window.api.mcp.onNoteSaved(() => { window.__captureSaved = true; }); });
+    const captured = await request('save_capture', { path: shot, title: 'Smoke [capture]', folder: '/Smoke/../撮影/' });
+    assert.equal(captured.ok, true, captured.error);
+    const image = `images/${createHash('sha256').update(png).digest('hex')}.png`;
+    assert.deepEqual(readFileSync(join(userData, image)), png);
+    const note = await api(async () => (await window.api.notes.list()).find((n) => n.title === 'Smoke [capture]'));
+    assert.equal(note.folder, 'Smoke/撮影');
+    assert.equal(await api((id) => window.api.notes.readBody(id), note.id), `![Smoke capture](${image})\n`);
+    await until('renderer notified', () => api(() => window.__captureSaved === true));
+    const text = join(profile, 'shot.txt');
+    writeFileSync(text, 'not a png');
+    const count = async () => (await api(() => window.api.notes.list())).length;
+    const before = await count();
+    for (const path of [text, join(profile, 'missing.png'), profile, 'shot.png']) {
+      assert.equal((await request('save_capture', { path, title: 'x', folder: 'x' })).ok, false, path);
+    }
+    assert.equal(await count(), before);
+
     await api(() => window.api.mcp.setEnabled(true));
     try {
       const found = await request('find_knowledge', query);

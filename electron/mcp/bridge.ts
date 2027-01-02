@@ -5,9 +5,9 @@
  */
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { McpStatus } from '../../src/global';
 import {
   chooseLinks,
@@ -20,10 +20,10 @@ import {
 } from '../../src/utils/noteKnowledge';
 import { listReadableNotes } from '../db/notes';
 import { getAllSettings, setSetting } from '../db/settings';
-import { createNote, normalizeFolderPath } from '../ipc';
+import { createNote, normalizeFolderPath, storeImage } from '../ipc';
 import { addPlugin, findCli, removePlugin } from './chatgptPlugin';
 import { clientState, setClient, type ClientId, type ServerEntry } from './clients';
-import { MAX_MESSAGE_BYTES, type BridgeRequest, type BridgeResponse, type FindArgs, type ReadArgs, type SaveArgs } from './protocol';
+import { MAX_MESSAGE_BYTES, type BridgeRequest, type BridgeResponse, type CaptureArgs, type FindArgs, type ReadArgs, type SaveArgs } from './protocol';
 
 const ENABLED_KEY = 'mcp.enabled';
 /** find_knowledge が返す本文の合計と、1 件あたりの上限 (文字) */
@@ -143,9 +143,7 @@ function save(p: SaveArgs, client: string): string {
     linkedNoteIds: links.map((link) => link.id),
   });
   recent.set(key, { id: note.id, at: now });
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send('mcp:note-saved');
-  }
+  notifySaved();
   return [
     'InkNel に記録しました。',
     `ID: ${note.id}`,
@@ -156,7 +154,34 @@ function save(p: SaveArgs, client: string): string {
   ].join('\n');
 }
 
+function notifySaved(): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('mcp:note-saved');
+  }
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** InkClip が撮った画像を、指定フォルダの新しいノートにする */
+function saveCapture({ path, title, folder }: CaptureArgs): string {
+  if (typeof path !== 'string' || !isAbsolute(path) || !statSync(path).isFile()) {
+    throw new Error('画像ファイルが見つかりません。');
+  }
+  const data = readFileSync(path);
+  if (!data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw new Error('PNG 画像ではありません。');
+  const name = String(title ?? '').replace(/\s+/g, ' ').trim();
+  const note = createNote({
+    title: name,
+    folder: normalizeFolderPath(folder),
+    body: `![${name.replace(/[[\]\\]/g, '')}](images/${storeImage(data, 'png')})\n`,
+  });
+  notifySaved();
+  return `InkNel に保存しました。\nID: ${note.id}`;
+}
+
 function handle(request: BridgeRequest): string {
+  // AI アプリからの利用ではないので、その許可の設定とは関係なく受け付ける。ノートの内容は返さない
+  if (request.tool === 'save_capture') return saveCapture(request.args);
   if (!isEnabled()) {
     throw new Error('InkNel の「設定 > AI 連携」で、AI アプリからの利用が許可されていません。');
   }

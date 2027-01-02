@@ -1541,6 +1541,22 @@ export function normalizeFolderPath(input: string): string {
     .join('/');
 }
 
+/** 画像を保存し (共有フォルダにも書く)、ファイル名を返す。 */
+export function storeImage(buf: Buffer, ext: string): string {
+  if (buf.byteLength > MAX_IMAGE_BYTES) {
+    throw new Error(
+      `画像が大きすぎます (${Math.round(buf.byteLength / 1024 / 1024)}MB)。25MB 以下にしてください。`,
+    );
+  }
+  const filename = saveImage(buf, ext);
+  // ライトスルー: クラウドフォルダにも即時コピー
+  const p = getActiveShareProvider();
+  if (p !== 'none') {
+    pushSingleMedia(p, 'images', imagePath(filename), filename);
+  }
+  return filename;
+}
+
 /** ノートを作り、DB・ファイル・共有フォルダのすべてに書く。 */
 export function createNote(input: {
   title?: string;
@@ -2546,21 +2562,7 @@ export function registerIpc(): void {
   // ----- images -----
   ipcMain.handle(
     'images:save',
-    (_e, data: ArrayBuffer, ext: string): string => {
-      const buf = Buffer.from(data);
-      if (buf.byteLength > MAX_IMAGE_BYTES) {
-        throw new Error(
-          `画像が大きすぎます (${Math.round(buf.byteLength / 1024 / 1024)}MB)。25MB 以下にしてください。`,
-        );
-      }
-      const filename = saveImage(buf, ext);
-      // ライトスルー: クラウドフォルダにも即時コピー
-      const p = getActiveShareProvider();
-      if (p !== 'none') {
-        pushSingleMedia(p, 'images', imagePath(filename), filename);
-      }
-      return filename;
-    },
+    (_e, data: ArrayBuffer, ext: string): string => storeImage(Buffer.from(data), ext),
   );
 
   ipcMain.handle(
